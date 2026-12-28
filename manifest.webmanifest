@@ -1,0 +1,29 @@
+{
+ "name": "Unicorn Chess",
+ "short_name": "Unicorn Chess",
+ "description": "A 20-day chess adventure with Poppy the unicorn.",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#8fd3ff",
+ "theme_color": "#6cc4ff",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
