@@ -65,15 +65,14 @@ const told = async (k, q) => { const r = run; await say(k, q); if (r !== run) th
 const go = async f => { const r = ++run; hush(); try { await f(); } catch (e) { if (e !== GONE) { console.error(e); if (r === run) home(); } } };
 const press = (...els) => { const r = run; return new Promise((ok, no) => els.forEach(([el, v]) => tap(el, () => r === run ? ok(v) : no(GONE)))); };
 function show(id) { $('band').hidden = false; for (const x of ['home', 'pick', 'stage']) $(x).hidden = x !== id; document.body.classList.toggle('play', id !== 'home'); }
-const field = $('field'), acts = $('acts'), clear = () => { field.replaceChildren(); acts.replaceChildren(); clearTimeout(idleT); };
+const field = $('field'), acts = $('acts'), clear = () => { field.replaceChildren(); acts.replaceChildren(); };
 const button = (icon, label, cls = 'dn') => { const b = mk(cls, ICON[icon], 'button'); b.setAttribute('aria-label', label); return b; };
 function sparkle(el, n = 14) { if (calm.matches) return; const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; for (let i = 0; i < n; i++) { const s = mk('', Math.random() < .5 ? '<svg viewBox="0 0 20 20"><path d="M10 0L13 7L20 10L13 13L10 20L7 13L0 10L7 7z" fill="' + any(Art.RB) + '"/></svg>' : '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="' + any(Art.RB) + '"/></svg>', 'i'), a = Math.random() * 6.3, d = r.width * (.5 + Math.random() * .7) + 20; s.style.cssText = `left:${x - 10}px;top:${y - 10}px`; $('fx').append(s); s.animate([{ transform: 'scale(.3)' }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(1.2)`, opacity: 1, offset: .6 }, { transform: `translate(${Math.cos(a) * d * 1.2}px,${Math.sin(a) * d * 1.2 + 30}px) scale(0)`, opacity: 0 }], { duration: 800 + Math.random() * 400, easing: 'cubic-bezier(.2,.8,.4,1)' }).onfinish = () => s.remove(); } }
 function confetti() { if (calm.matches) return; for (let i = 0; i < 60; i++) { const s = mk('', `<svg viewBox="0 0 20 20"><rect x="4" y="2" width="12" height="16" rx="4" fill="${Art.RB[i % 6]}"/></svg>`, 'i'); s.style.cssText = `left:${Math.random() * 100}%;top:-30px`; $('fx').append(s); s.animate([{ transform: 'rotate(0)' }, { transform: `translate(${Math.random() * 120 - 60}px,${innerHeight + 60}px) rotate(${Math.random() * 900}deg)` }], { duration: 1900 + Math.random() * 1700, delay: Math.random() * 700, easing: 'cubic-bezier(.3,.2,.7,1)', fill: 'backwards' }).onfinish = () => s.remove(); } }
 const wiggle = el => { if (!calm.matches) el.animate([0, -9, 9, -7, 5, 0].map(d => ({ rotate: d + 'deg' })), 380); }, dance = el => { if (!calm.matches) el.animate([{ translate: '0 0' }, { translate: '0 -22%', rotate: '-9deg' }, { translate: '0 0' }, { translate: '0 -22%', rotate: '9deg' }, { translate: '0 0' }], { duration: 800 }); };
-let idleT = 0; // after a quiet while, offer a hint; twice at most
-function idle(fn, n = 0) { clearTimeout(idleT); if (n < 3) { const r = run; idleT = setTimeout(() => { if (r !== run) return; fn(n); idle(fn, n + 1); }, 9000 + n * 5000); } }
 
-/* ---------- a board ---------- */
+/* ---------- a board: blue starts at the top, pink at the bottom ---------- */
+const WAY = '<svg viewBox="0 0 24 16"><path d="M12 2L22 14H2z"/></svg>'; let toldPawns = false;
 let board = null;
 function mkBoard(c, r, spare) {
   const el = mk('board', '<div class="cells"></div>'); el.style.cssText = `--c:${c};--r:${r};--spare:${spare || '0px'}`; field.append(el);
@@ -81,9 +80,9 @@ function mkBoard(c, r, spare) {
   const at = (e, s) => { e.style.setProperty('--x', s % c); e.style.setProperty('--y', s / c | 0); };
   const B = { el, cells, pcs, c, r, H: null, sel: -1, lock: false,
     put(s, html, cls) { const e = mk('on ' + cls, html); at(e, s); el.append(e); return e; },
-    piece(s, v) { const e = B.put(s, Art.piece(v), 'pc'); e.v = v; pcs.set(s, e); return e; },
-    marks(...cs) { for (const d of cells) { d.classList.remove(...cs); if (cs.includes('try')) d.replaceChildren(); } },
-    glow(list, full) { B.marks('go', 'full', 'try'); for (const s of list) { cells[s].classList.add('go'); if (full && full(s)) cells[s].classList.add('full'); } },
+    piece(s, v) { const e = B.put(s, Art.piece(v), 'pc'); e.v = v; if (c === 5 && Math.abs(v) === 1) e.append(mk('way ' + (v > 0 ? 'up1' : 'down1'), WAY, 'span')); // which way this pawn walks
+      pcs.set(s, e); return e; },
+    marks(...cs) { for (const d of cells) { d.classList.remove(...cs); } },
     beam(f, t) { const x = s => (s % c + .5) / c * 100, y = s => ((s / c | 0) + .5) / r * 100, w = el.clientWidth, h = el.clientHeight, dx = (x(t) - x(f)) * w / 100, dy = (y(t) - y(f)) * h / 100, e = mk('beam'); e.style.cssText = `left:${x(f)}%;top:calc(${y(f)}% - 1.6%);width:${Math.hypot(dx, dy)}px;rotate:${Math.atan2(dy, dx)}rad`; el.append(e); return e; },
     async move(f, t, quick) { // the piece on f goes to t; whatever stood there pops
       const e = pcs.get(f), v = Math.abs(e.v), dx = t % c - f % c, dy = (t / c | 0) - (f / c | 0), hit = pcs.get(t); pcs.delete(f); pcs.set(t, e); at(e, t); FX.move(v); const n = Math.max(Math.abs(dx), Math.abs(dy));
@@ -92,12 +91,12 @@ function mkBoard(c, r, spare) {
     },
     drop(s) { const e = pcs.get(s); if (e) { pcs.delete(s); e.remove(); } },
     swap(s, v) { const e = pcs.get(s); e.v = v; e.innerHTML = Art.piece(v); } };
-  // H: from() squares that may move, to(s) where from there, go(f, t, dropped), no(f, t), hide: don't light the squares
+  // H: from() squares that may move, to(s) where from there, go(f, t, dropped), no(f, t)
   B.play = H => { B.H = H; const f = H.from(); B.pick(f.length === 1 ? f[0] : -1); for (const [s, e] of pcs) e.classList.toggle('can', f.length > 1 && f.includes(s)); };
-  B.pick = s => { B.sel = s; B.marks('sel', 'go', 'full', 'try'); if (s >= 0) { cells[s].classList.add('sel'); if (!B.H.hide) B.glow(B.H.to(s), x => pcs.has(x)); } };
+  B.pick = s => { B.sel = s; B.marks('sel'); if (s >= 0) cells[s].classList.add('sel'); };
   const spot = e => { const b = el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * c, y = (e.clientY - b.top) / b.height * r; return [x, y, Math.max(0, Math.min(r - 1, Math.floor(y))) * c + Math.max(0, Math.min(c - 1, Math.floor(x)))]; };
   let drag = null;
-  const act = async (f, t, dropped) => { const H = B.H, ok = H.to(f).includes(t); clearTimeout(idleT); B.lock = true; const rr = run; try { if (ok) { B.marks('go', 'full', 'try', 'sel', 'was', 'bad'); await H.go(f, t, dropped); } else { FX.boing(); const e = pcs.get(f); if (e) wiggle(e); H.no && H.no(f, t); B.pick(f); } } catch (e) { if (e !== GONE) { console.error(e); if (rr === run) home(); } } if (rr === run) B.lock = false; };
+  const act = async (f, t, dropped) => { const H = B.H, ok = H.to(f).includes(t); B.lock = true; const rr = run; try { if (ok) { B.marks('sel', 'was', 'bad'); await H.go(f, t, dropped); } else { FX.boing(); const e = pcs.get(f); if (e) wiggle(e); H.no && H.no(f, t); B.pick(f); } } catch (e) { if (e !== GONE) { console.error(e); if (rr === run) home(); } } if (rr === run) B.lock = false; };
   el.addEventListener('pointerdown', e => {
     if (drag || B.lock || !B.H || e.button) return; e.preventDefault(); const [, , s] = spot(e), own = B.H.from(); unlock();
     if (own.includes(s)) { if (B.sel !== s) { FX.tap(); B.pick(s); B.H.picked && B.H.picked(s); } drag = { id: e.pointerId, f: s, x: e.clientX, y: e.clientY, e: pcs.get(s), on: false }; try { el.setPointerCapture(e.pointerId); } catch (x) {} return; }
@@ -105,9 +104,8 @@ function mkBoard(c, r, spare) {
     if (B.sel >= 0) act(B.sel, s); else { FX.tap(); for (const o of own) wiggle(pcs.get(o)); }
   });
   el.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.on && Math.hypot(dx, dy) < 12) return; drag.on = true; drag.e.classList.add('up'); drag.e.style.translate = `${dx}px ${dy - el.clientWidth / c * .25}px`; });
-  const end = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; d.e.classList.remove('up'); d.e.style.translate = ''; if (!d.on || e.type !== 'pointerup' || B.lock) return; let [x, y, s] = spot(e); const to = B.H.to(d.f), near = t => Math.hypot(t % c + .5 - x, (t / c | 0) + .5 - y); if (!to.includes(s)) { const b = [...to].sort((a, q) => near(a) - near(q))[0]; if (b !== undefined && near(b) < .95) s = b; } if (s !== d.f) act(d.f, s, true); };
+  const end = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; d.e.classList.remove('up'); d.e.style.translate = ''; if (!d.on || e.type !== 'pointerup' || B.lock) return; let [x, y, s] = spot(e); const to = B.H.to(d.f), near = t => Math.hypot(t % c + .5 - x, (t / c | 0) + .5 - y); if (!to.includes(s)) { const b = [...to].sort((a, q) => near(a) - near(q))[0]; if (b !== undefined && near(b) < .62) s = b; } if (s !== d.f) act(d.f, s, true); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-  B.hint = (f, t) => { if (B.lock) return; if (B.sel !== f) B.pick(f); B.marks('try'); const v = Math.abs(pcs.get(f).v); cells[t].classList.add('go', 'try'); if (v === 2) { const dx = t % c - f % c, dy = (t / c | 0) - (f / c | 0), a = Math.abs(dx) > 1; [1, 2].forEach(i => { const q = f + (a ? Math.sign(dx) * i : Math.sign(dy) * i * c), h = mk('hoof', '', 'span'); h.style.animationDelay = i * .3 + 's'; cells[q].append(h); }); } };
   return board = B;
 }
 let heldNo = 0; const nope = v => { const n = performance.now(); if (n - heldNo > 2600) { heldNo = n; say('no' + v, true); } };
@@ -117,9 +115,9 @@ const grade = (v, miss) => { S.sk[v] = Math.max(0, Math.min(5, S.sk[v] + (miss <
 /* ---------- the games ---------- */
 const P = {
   async meet({ v }) {
-    ready('no' + v, 'star', 'stars', 'try'); clear(); const n = 5, B = mkBoard(5, 5); let s = v === 1 ? 22 : 12; const e = B.piece(s, v); if (!calm.matches) e.animate([{ scale: 0 }, { scale: 1.3 }, { scale: 1 }], 600); FX.magic(); const talk = told('hi' + v); talk.catch(() => {}); await sleep(1500);
+    ready('no' + v, 'star', 'stars'); clear(); const n = 5, B = mkBoard(5, 5); let s = v === 1 ? 22 : 12; const e = B.piece(s, v); if (!calm.matches) e.animate([{ scale: 0 }, { scale: 1.3 }, { scale: 1 }], 600); FX.magic(); const talk = told('hi' + v); talk.catch(() => {}); await sleep(1500);
     const tour = { 4: [2, 4, 14, 12], 3: [0, 12, 8, 24, 12], 5: [2, 14, 12, 24, 4, 12], 6: [7, 8, 13, 12], 2: [3, 12, 5, 16, 7], 1: [17, 12, 7, 2] }[v];
-    for (const t of tour) { B.glow(Rules.moves(v, s, n, new Set(), new Set())); await sleep(750); B.marks('go'); await B.move(s, t); s = t; } if (v === 1) { FX.magic(); sparkle(B.pcs.get(s), 24); B.swap(s, 5); }
+    for (const t of tour) { await sleep(500); await B.move(s, t); s = t; } if (v === 1) { FX.magic(); sparkle(B.pcs.get(s), 24); B.swap(s, 5); }
     await talk; dance(B.pcs.get(s)); const b = button('next', 'Next'); b.classList.add('call'); acts.append(b); await press([b]); tick();
   },
   async path({ v, k }) { for (const i of k) { await puzzle(v, LEVELS[v][i], i); tick(); await praise(); } },
@@ -128,8 +126,8 @@ const P = {
     ready(...p.map(v => 'find' + v), ...p.map(v => 'am' + v)); clear(); await told('find'); const seq = shuffle(p); while (seq.length < 4) seq.push(any(p.filter(x => x !== seq.at(-1))));
     for (const v of seq.slice(0, 4)) {
       clear(); const t = any([1, 1, -1]), shown = shuffle([v, ...shuffle(p.filter(x => x !== v)).slice(0, n - 1)]), box = mk('tiles'); box.style.setProperty('--s', shown.length < 3 ? 'min(44cqw,70cqh)' : shown.length < 4 ? 'min(30cqw,46cqh,60cqmin)' : shown.length < 5 ? 'min(44cqmin,46cqw,46cqh)' : 'min(29cqw,46cqh)'); field.append(box);
-      const ts = shown.map(x => { const b = mk('tile', Art.piece(x * t), 'button'); b.v = x; b.setAttribute('aria-label', Art.NAMES[x]); box.append(b); return b; }); say('find' + v); idle(() => { say('find' + v); wiggle(ts.find(b => b.v === v)); });
-      const r = run; let miss = 0; await new Promise((ok, no) => ts.forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b.v === v) return ok(b); miss++; FX.boing(); wiggle(b); say('am' + b.v, true).then(() => { if (r === run && $('words').isConnected && box.isConnected && !box.done) say('find' + v); }); }))); box.done = true; clearTimeout(idleT);
+      const ts = shown.map(x => { const b = mk('tile', Art.piece(x * t), 'button'); b.v = x; b.setAttribute('aria-label', Art.NAMES[x]); box.append(b); return b; }); say('find' + v); 
+      const r = run; let miss = 0; await new Promise((ok, no) => ts.forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b.v === v) return ok(b); miss++; FX.boing(); wiggle(b); say('am' + b.v, true).then(() => { if (r === run && $('words').isConnected && box.isConnected && !box.done) say('find' + v); }); }))); box.done = true;
       const w = ts.find(b => b.v === v); FX.star(); sparkle(w); dance(w); await told('am' + v, true); tick(); await praise(true);
     }
   },
@@ -138,40 +136,39 @@ const P = {
     const open = part === 'pawns' ? [0, 1, 2, 3, 4, 5, 6, 7] : [8, 9, 10, 11, 12, 13, 14, 15]; if (part === 'pawns') R.forEach((v, i) => B.piece(8 + i, v)); if (part === 'back') for (let i = 0; i < 8; i++) B.piece(i, 1); for (const s of open) ghosts.set(s, B.put(s, Art.piece(want(s)), 'ghost'));
     const hand = mk('hand', '', 'button'); field.append(hand); let queue = part === 'pawns' ? Array(8).fill(1) : S.day < 12 ? [4, 4, 2, 2, 3, 3, 5, 6] : shuffle(R), v = 0, miss = 0; const r = run; say('set');
     await new Promise((ok, no) => {
-      const next = () => { v = queue.shift(); if (!v) return ok(); hand.innerHTML = Art.piece(v); hand.setAttribute('aria-label', Art.NAMES[v]); if (!calm.matches) hand.animate([{ scale: .6 }, { scale: 1.08 }, { scale: 1 }], 260); idle(help); }, help = () => { for (const [s, g] of ghosts) if (want(s) === v) { g.style.opacity = .85; wiggle(g); } };
+      const next = () => { v = queue.shift(); if (!v) return ok(); hand.innerHTML = Art.piece(v); hand.setAttribute('aria-label', Art.NAMES[v]); if (!calm.matches) hand.animate([{ scale: .6 }, { scale: 1.08 }, { scale: 1 }], 260); }, help = () => { for (const [s, g] of ghosts) if (want(s) === v) { g.style.opacity = .85; wiggle(g); } };
       const drop = s => { if (r !== run) return no(GONE); if (ghosts.has(s) && want(s) === v) { ghosts.get(s).remove(); ghosts.delete(s); const e = B.piece(s, v); FX.star(); sparkle(e, 8); dance(e); miss = 0; next(); } else if (!B.pcs.has(s)) { FX.boing(); wiggle(hand); say('setno', true); if (++miss > 1) help(); } };
       const where = e => { const b = B.el.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 8, y = (e.clientY - b.top) / b.height * 2; if (x < -.5 || x > 8.5 || y < -.7 || y > 2.7) return -1; const best = [...ghosts.keys()].filter(s => want(s) === v).find(s => Math.hypot(s % 8 + .5 - x, (s / 8 | 0) + .5 - y) < .95); return best ?? Math.max(0, Math.min(1, Math.floor(y))) * 8 + Math.max(0, Math.min(7, Math.floor(x))); };
       B.el.addEventListener('pointerup', e => { const s = where(e); if (s >= 0) drop(s); });
       let fly = null, id = null; hand.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; try { hand.setPointerCapture(id); } catch (x) {} FX.tap(); fly = mk('fly', Art.piece(v)); fly.style.width = fly.style.height = Math.max(hand.clientWidth * .8, B.el.clientWidth / 7) + 'px'; fly.style.left = e.clientX + 'px'; fly.style.top = e.clientY + 'px'; document.body.append(fly); hand.classList.add('lift'); });
       hand.addEventListener('pointermove', e => { if (fly && e.pointerId === id) { fly.style.left = e.clientX + 'px'; fly.style.top = e.clientY + 'px'; } }); const end = e => { if (e.pointerId !== id) return; id = null; fly && fly.remove(); fly = null; hand.classList.remove('lift'); const s = where(e); if (e.type === 'pointerup' && s >= 0) drop(s); }; hand.addEventListener('pointerup', end); hand.addEventListener('pointercancel', end); next();
     });
-    clearTimeout(idleT); hand.remove(); if (part === 'all') for (let i = 0; i < 8; i++) { const e = B.piece(i, 1); if (!calm.matches) e.animate([{ scale: 0 }, { scale: 1.3 }, { scale: 1 }], 300); FX.star(); await sleep(130); } for (const e of B.pcs.values()) dance(e); await cheer(0); tick(2); await praise(true);
+    hand.remove(); if (part === 'all') for (let i = 0; i < 8; i++) { const e = B.piece(i, 1); if (!calm.matches) e.animate([{ scale: 0 }, { scale: 1.3 }, { scale: 1 }], 300); FX.star(); await sleep(130); } for (const e of B.pcs.values()) dance(e); await cheer(0); tick(2); await praise(true);
   },
   async catch({ p }) {
     ready('catch', 'catchno', 'got'); for (const [i, v] of p.entries()) { clear(); const X = Rules.catching(v), B = mkBoard(5, 5); X.b.forEach((q, s) => q && B.piece(s, q)); let miss = 0; if (i % 3 === 0) say('catch'); else { $('words').textContent = LINES.catch[0]; lastSaid = 'catch'; }
-      await turn(B, { from: () => [X.s], to: () => X.goal, hide: i > 0, pink: true, no: () => { miss++; if (miss === 1) say('catchno', true); else nope(v); if (miss > 1) { B.H.hide = false; } }, hint: () => { say('try', true); B.hint(X.s, X.goal[0]); } }); await B.move(X.s, X.goal[0]); FX.star(); dance(B.pcs.get(X.goal[0])); await told('got', true); grade(v, miss); tick(); await praise(true); }
+      await turn(B, { from: () => [X.s], to: () => X.goal, pink: true, no: () => { miss++; if (miss === 1) say('catchno', true); else nope(v) }}); await B.move(X.s, X.goal[0]); FX.star(); dance(B.pcs.get(X.goal[0])); await told('got', true); grade(v, miss); tick(); await praise(true); }
   },
   async tiptoe({ p }) {
     ready('tip', 'tip2', 'seen'); for (const [i, v] of p.entries()) { clear(); const X = Rules.tiptoe(v), n = 5, B = mkBoard(5, 5); let s = X.s, g = X.guard[1], seen = X.seen, miss = 0; const star = B.put(X.stars[0], Art.star, 'thing'); B.piece(s, v); B.piece(g, -X.guard[0]); const shade = () => seen.forEach(q => B.cells[q].classList.add('look')); if (i < 2) shade(); say(i < 2 ? 'tip' : 'tip2');
       while (s !== X.stars[0]) { const cl = new Set(g >= 0 ? [g] : []), real = () => { const b = Array(25).fill(0); b[s] = v; if (g >= 0) b[g] = -1; b[X.stars[0]] = -1; return Rules.reach(b, n, s); };
-        const [f, t] = await turn(B, { from: () => [s], to: real, pink: true, no: () => { miss++; nope(v); }, hint: () => { shade(); const q = Rules.solve(v, { n, s, stars: X.stars, clouds: [...cl], seen }); say('try', true); if (q) B.hint(s, q[0]); } });
+        const [f, t] = await turn(B, { from: () => [s], to: real, pink: true, no: () => { miss++; nope(v); } });
         await B.move(f, t); if (t === g) { g = -1; seen = []; B.marks('look'); FX.star(); await told('got', true); s = t; } else if (seen.includes(t)) { miss++; shade(); const bm = B.beam(g, t); FX.boing(); wiggle(B.pcs.get(g)); await told('seen', true); bm.remove(); await B.move(t, f); if (i >= 2 && miss < 2) B.marks('look'); } else s = t; }
       star.remove(); FX.star(); sparkle(B.pcs.get(s)); dance(B.pcs.get(s)); await cheer(miss); tick(); await praise(true); }
   },
   async check({ p }) {
     ready('check', 'checkyes', 'checkno'); for (const [i, v] of p.entries()) { clear(); const X = Rules.checking(v), n = 5, B = mkBoard(5, 5), k = X.b.indexOf(-6); X.b.forEach((q, s) => q && B.piece(s, q)); let miss = 0, t; if (i % 3 === 0) say('check'); else { $('words').textContent = LINES.check[0]; lastSaid = 'check'; }
-      for (;;) { [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, n, X.s).filter(q => q !== k), pink: true, no: () => nope(v), help: miss > 1, hint: () => { say('try', true); B.hint(X.s, X.goal[0]); } }); await B.move(X.s, t); if (Rules.checked(Rules.put(X.b, X.s, t), n, -1)) break; miss++; FX.boing(); await told('checkno', true); await B.move(t, X.s); }
+      for (;;) { [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, n, X.s).filter(q => q !== k), pink: true, no: () => nope(v)}); await B.move(X.s, t); if (Rules.checked(Rules.put(X.b, X.s, t), n, -1)) break; miss++; FX.boing(); await told('checkno', true); await B.move(t, X.s); }
       B.beam(t, k); FX.magic(); wiggle(B.pcs.get(k)); dance(B.pcs.get(t)); await told('checkyes', true); await sleep(500); grade(v, miss); tick(); await praise(true); }
   },
   async save({ p }) {
     ready('save', 'saveyes', 'saveno'); for (const [i, v] of p.entries()) { clear(); const X = Rules.saving(v), n = 5, B = mkBoard(5, 5); X.b.forEach((q, s) => q && B.piece(s, q)); let bm = B.beam(X.from, X.s), miss = 0, t; if (i % 3 === 0) say('save'); else { $('words').textContent = LINES.save[0]; lastSaid = 'save'; }
-      for (;;) { [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, n, X.s), pink: true, no: () => nope(6), help: miss > 2, hint: () => { say('try', true); B.hint(X.s, X.goal[0]); } }); bm.remove(); await B.move(X.s, t); if (X.goal.includes(t)) break; miss++; bm = B.beam(X.from, t); FX.boing(); wiggle(B.pcs.get(t)); await told('saveno', true); bm.remove(); await B.move(t, X.s); bm = B.beam(X.from, X.s); }
+      for (;;) { [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, n, X.s), pink: true, no: () => nope(6)}); bm.remove(); await B.move(X.s, t); if (X.goal.includes(t)) break; miss++; bm = B.beam(X.from, t); FX.boing(); wiggle(B.pcs.get(t)); await told('saveno', true); bm.remove(); await B.move(t, X.s); bm = B.beam(X.from, X.s); }
       FX.star(); sparkle(B.pcs.get(t)); dance(B.pcs.get(t)); await told('saveyes', true); grade(6, miss); tick(); await praise(true); }
   },
   async mate({ p }) {
     ready('mate', 'mateyes', 'mateno', 'matecheck'); for (const [i, kind] of p.entries()) { clear(); const X = kind === 'help' ? Rules.helping() : kind === 'back' ? Rules.backing() : Rules.mating(kind), n = 5, B = mkBoard(5, 5), k = X.b.indexOf(-6), all = Rules.legal(X.b, n, 1); X.b.forEach((q, s) => q && B.piece(s, q)); let miss = 0, f, t; if (i % 3 === 0) say('mate'); else { $('words').textContent = LINES.mate[0]; lastSaid = 'mate'; }
-      const hint = () => { const g = X.goal[0]; if (miss < 3) return wiggle(B.pcs.get(g[0])); say('try', true); B.hint(...g); };
-      for (;;) { [f, t] = await turn(B, { from: () => [...new Set(all.map(m => m[0]))], to: s => all.filter(m => m[0] === s).map(m => m[1]), pink: true, no: s => { nope(Math.abs(X.b[s])); }, help: miss > 3, hint: () => { miss++; hint(); } }); const hit = X.b[t]; await B.move(f, t); const q = Rules.put(X.b, f, t); if (Rules.mated(q, n, -1)) break; miss++; FX.boing();
+      for (;;) { [f, t] = await turn(B, { from: () => [...new Set(all.map(m => m[0]))], to: s => all.filter(m => m[0] === s).map(m => m[1]), pink: true, no: s => { nope(Math.abs(X.b[s])); }}); const hit = X.b[t]; await B.move(f, t); const q = Rules.put(X.b, f, t); if (Rules.mated(q, n, -1)) break; miss++; FX.boing();
         if (Rules.checked(q, n, -1)) { const out = Rules.legal(q, n, -1).filter(m => m[0] === k).map(m => m[1])[0]; say('mateno', true); if (out !== undefined && !B.pcs.has(out)) { await B.move(k, out); await sleep(700); await B.move(out, k); } else await sleep(1500); } else await told('matecheck', true); await B.move(t, f); if (hit) B.piece(t, hit); }
       FX.magic(); wiggle(B.pcs.get(k)); dance(B.pcs.get(t)); sparkle(B.pcs.get(k), 24); await told('mateyes', true); tick(); await praise(true); }
   },
@@ -186,29 +183,29 @@ const P = {
     ready('fork', 'forkno', 'forkbad', 'forkyes'); for (const [i, v] of p.entries()) { let X = null; while (!X) X = Rules.forking(v); await tryout(v, X, i % 3 ? null : 'fork', async (B, t) => { const q = Rules.put(X.b, X.s, t), hit = Rules.foes(q, 5, t); if (X.goal.includes(t)) { for (const h of hit) { B.beam(t, h); wiggle(B.pcs.get(h)); } return true; } const g = Rules.back(q, 5, t, -1), bs = (g >= 0 ? [[g, t]] : hit.map(h => [t, h])).map(x => B.beam(...x)); FX.boing(); await told(g >= 0 ? 'forkbad' : 'forkno', true); bs.forEach(b => b.remove()); return false; }, 'fork'); await done1('forkyes'); }
   },
   async best({ p }) {
-    ready('best', 'bestno', 'bestyes'); for (const [i, v] of p.entries()) { const X = Rules.biggest(v), box = mk('tally'); await tryout(v, X, i % 3 ? null : 'best', async (B, t) => { if (X.goal.includes(t)) return true; FX.boing(); await told(X.b[t] < 0 ? 'bestno' : 'catchno', true); return false; }, 'best', B => { if (i < 3) { for (const x of [...new Set(X.b.filter(q => q < 0))].sort((a, b) => b - a)) box.append(count(x)); field.append(box); B.el.style.setProperty('--spare', '86px'); } }); await done1('bestyes'); }
+    ready('best', 'bestno', 'bestyes'); for (const [i, v] of p.entries()) { const X = Rules.biggest(v), box = mk('tally'); await tryout(v, X, i % 3 ? null : 'best', async (B, t) => { if (X.goal.includes(t)) return true; FX.boing(); await told(X.b[t] < 0 ? 'bestno' : 'catchno', true); return false; }, 'best', B => { if (i < 3) { for (const x of [...new Set(X.b.filter(q => q < 0))].sort((a, b) => b - a)) box.append(count(x)); field.append(box); B.el.style.setProperty('--spare', '108px'); } }); await done1('bestyes'); }
   },
   async worth({ quick }) {
     ready('more2', 'v1', 'v2', 'v3', 'v4', 'v5'); clear(); if (!quick) { const box = mk('tally shelf'); field.append(box); await told('worth'); for (const v of [1, 2, 3, 4, 5]) { const c = count(v); box.append(c); FX.star(); await told('v' + v); } const b = button('next', 'Next'); b.classList.add('call'); acts.append(b); await press([b]); }
     const pairs = shuffle([[1, 2], [3, 4], [4, 5], [1, 4], [2, 5], [3, 5], [2, 4]]).slice(0, 4); for (const [i, q] of pairs.entries()) { clear(); const box = mk('tiles'); box.style.setProperty('--s', 'min(42cqw,56cqh)'); field.append(box); const ts = shuffle(q).map(v => { const b = mk('tile', Art.piece(v), 'button'); b.v = v; b.setAttribute('aria-label', Art.NAMES[v]); const w = mk('pair'); w.append(b, mk('dots', i < 2 && !quick ? pips(v) : '')); box.append(w); return b; }), win = ts.find(b => b.v === Math.max(...q)); say(i ? 'more2' : 'quick');
-      const r = run, reveal = () => ts.forEach(b => { b.nextSibling.innerHTML = pips(b.v); }); idle(() => { reveal(); wiggle(win); }); await new Promise((ok, no) => ts.forEach(b => tap(b, () => { if (r !== run) return no(GONE); reveal(); if (b === win) return ok(); FX.boing(); wiggle(b); say('swapno', true); }))); clearTimeout(idleT); FX.star(); sparkle(win); dance(win); await told('v' + win.v, true); tick(); await praise(true); }
+      const r = run, reveal = () => ts.forEach(b => { b.nextSibling.innerHTML = pips(b.v); }); await new Promise((ok, no) => ts.forEach(b => tap(b, () => { if (r !== run) return no(GONE); reveal(); if (b === win) return ok(); FX.boing(); wiggle(b); say('swapno', true); }))); FX.star(); sparkle(win); dance(win); await told('v' + win.v, true); tick(); await praise(true); }
   },
   async swap({ p }) {
-    ready('swap', 'swapy', 'swapn', 'swapno'); for (const [i, yes] of p.entries()) { clear(); const X = Rules.swapping(!!yes), B = mkBoard(5, 5, '176px'); X.b.forEach((q, s) => q && B.piece(s, q)); const v = X.b[X.s], w = X.b[X.t], a = B.beam(X.s, X.t); B.beam(X.g, X.t).classList.add('blue');
-      const box = mk('tally ask'), y = button('yes', 'Yes, good swap'), n = button('no', 'No, thank you', 'dn no'); box.append(count(v), n, y, count(w)); field.append(box); i % 3 ? quietly('swap') : say('swap'); const r = run, right = yes ? y : n; idle(() => wiggle(right)); await new Promise((ok, no) => [y, n].forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b === right) return ok(); FX.boing(); wiggle(b); say('swapno', true); for (const c of box.querySelectorAll('.pips')) wiggle(c); }))); clearTimeout(idleT);
+    ready('swap', 'swapy', 'swapn', 'swapno'); for (const [i, yes] of p.entries()) { clear(); const X = Rules.swapping(!!yes), B = mkBoard(5, 5, innerWidth < 600 ? '250px' : '204px'); X.b.forEach((q, s) => q && B.piece(s, q)); const v = X.b[X.s], w = X.b[X.t], a = B.beam(X.s, X.t); B.beam(X.g, X.t).classList.add('blue');
+      const box = mk('tally ask'), y = button('yes', 'Yes, good swap'), n = button('no', 'No, thank you', 'dn no'); box.append(count(v), n, y, count(w)); field.append(box); i % 3 ? quietly('swap') : say('swap'); const r = run, right = yes ? y : n; await new Promise((ok, no) => [y, n].forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b === right) return ok(); FX.boing(); wiggle(b); say('swapno', true); for (const c of box.querySelectorAll('.pips')) wiggle(c); })));
       B.el.querySelectorAll('.beam').forEach(e => e.remove()); FX.star(); sparkle(right); if (yes) { await B.move(X.s, X.t); await sleep(300); await B.move(X.g, X.t); } else wiggle(B.pcs.get(X.s)); await told(yes ? 'swapy' : 'swapn', true); tick(); await praise(true); }
   },
   async rescue({ p }) {
     ready('block', 'take', 'saveno', 'saveyes'); for (const [i, kind] of p.entries()) { clear(); let X = null; while (!X) X = Rules.rescuing(kind); const n = 5, B = mkBoard(5, 5), own = X.b.flatMap((v, s) => v > 0 ? [s] : []); X.b.forEach((q, s) => q && B.piece(s, q)); let bm = B.beam(X.from, X.k), miss = 0, f, t; say(kind);
-      for (;;) { [f, t] = await turn(B, { from: () => own.filter(s => Rules.reach(X.b, n, s).length), to: s => Rules.reach(X.b, n, s), pink: true, no: s => nope(X.b[s]), none: () => say('none', true), help: miss > 2, hint: () => { const g = any(X.goal); if (miss < 2) { miss++; return wiggle(B.pcs.get(g[0])); } say('try', true); B.hint(...g); } }); const hit = X.b[t]; bm.remove(); await B.move(f, t); if (X.goal.some(g => g[0] === f && g[1] === t)) break; miss++; const q = Rules.put(X.b, f, t), k = q.indexOf(6), g = Rules.back(q, n, k, -1); bm = B.beam(g, k); FX.boing(); wiggle(B.pcs.get(k)); await told('saveno', true); bm.remove(); await B.move(t, f); if (hit) B.piece(t, hit); bm = B.beam(X.from, X.k); }
+      for (;;) { [f, t] = await turn(B, { from: () => own.filter(s => Rules.reach(X.b, n, s).length), to: s => Rules.reach(X.b, n, s), pink: true, no: s => nope(X.b[s]), none: () => say('none', true)}); const hit = X.b[t]; bm.remove(); await B.move(f, t); if (X.goal.some(g => g[0] === f && g[1] === t)) break; miss++; const q = Rules.put(X.b, f, t), k = q.indexOf(6), g = Rules.back(q, n, k, -1); bm = B.beam(g, k); FX.boing(); wiggle(B.pcs.get(k)); await told('saveno', true); bm.remove(); await B.move(t, f); if (hit) B.piece(t, hit); bm = B.beam(X.from, X.k); }
       dance(B.pcs.get(t)); sparkle(B.pcs.get(t)); dance(B.pcs.get(X.k)); await done1('saveyes'); }
   },
-  async begin({ easy }) { // how to start a game: middle pawn, knight, bishop, castle
-    ready('b1', 'b2', 'b3', 'b4', 'byes', 'bno'); clear(); const E = Engine, B = mkBoard(8, 8), out = i => (7 - (i >> 4)) * 8 + (i & 7); let p = E.parse(FULL), tries = 0; const draw = () => { for (const s of [...B.pcs.keys()]) if (p.b[(7 - (s / 8 | 0)) * 16 + s % 8] !== B.pcs.get(s).v) B.drop(s); for (let s = 0; s < 64; s++) { const v = p.b[(7 - (s / 8 | 0)) * 16 + s % 8]; if (v && !B.pcs.has(s)) B.piece(s, v); } }; draw();
-    const good = [m => ['e2e4'].includes(E.uci(m)), m => ['g1f3'].includes(E.uci(m)), m => Math.abs(p.b[m.f]) === 3 && ['f1c4', 'f1b5', 'f1d3', 'f1e2'].includes(E.uci(m)), m => m.c && m.t > m.f], replies = ['e7e5', 'b8c6', 'f8c5'];
-    for (let i = 0; i < 4; i++) { const ms = E.legal(p).filter(m => !m.p), ok = ms.filter(good[i]); tries = 0; say('b' + (i + 1)); let m;
-      for (;;) { const [f, t] = await turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: true, none: () => say('b' + (i + 1), true), no: () => say('b' + (i + 1), true), help: tries > 1, hint: () => { const g = ok[0]; if (easy || tries) B.hint(out(g.f), out(g.t)); else { tries++; wiggle(B.pcs.get(out(g.f))); } } }); m = ms.find(x => out(x.f) === f && out(x.t) === t); await B.move(f, t); if (ok.includes(m)) break; tries++; FX.boing(); await told('bno', true); const hit = p.b[m.t]; await B.move(t, f); if (hit) draw(); }
-      p = E.make(p, m); draw(); FX.star(); sparkle(B.pcs.get(out(m.t)), 10); if (i < 3) { await sleep(500); const q = E.find(p, replies[i]); if (q) { await B.move(out(q.f), out(q.t)); p = E.make(p, q); draw(); } else p = E.passTurn(p); } }
+  async begin() { // how to start a game: middle pawn, knight, bishop, castle
+    ready('b1', 'b2', 'b3', 'b4', 'byes', 'bno'); clear(); const E = Engine, B = mkBoard(8, 8), out = i => (7 - (i >> 4)) * 8 + (i & 7); let p = E.parse(FULL); const draw = () => { for (const s of [...B.pcs.keys()]) if (p.b[(7 - (s / 8 | 0)) * 16 + s % 8] !== B.pcs.get(s).v) B.drop(s); for (let s = 0; s < 64; s++) { const v = p.b[(7 - (s / 8 | 0)) * 16 + s % 8]; if (v && !B.pcs.has(s)) B.piece(s, v); } }; draw();
+    const good = [m => ['e2e4'].includes(E.uci(m)), m => ['g1f3', 'b1c3'].includes(E.uci(m)), m => Math.abs(p.b[m.f]) === 3 && ['f1c4', 'f1b5', 'f1d3', 'f1e2'].includes(E.uci(m)), m => m.c && m.t > m.f], replies = ['e7e5', 'b8c6', 'f8c5', 'd7d6'];
+    for (let i = 0, k = 0, line = 'b1'; i < 4; k++) { const ms = E.legal(p).filter(m => !m.p), ok = ms.filter(good[i]); say(line); let m;
+      for (;;) { const [f, t] = await turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: true, none: () => say(line, true), no: () => say(line, true) }); m = ms.find(x => out(x.f) === f && out(x.t) === t); await B.move(f, t); if (ok.includes(m)) break; FX.boing(); await told('bno', true); const hit = p.b[m.t]; await B.move(t, f); if (hit) draw(); }
+      p = E.make(p, m); draw(); FX.star(); sparkle(B.pcs.get(out(m.t)), 10); if (E.uci(m) === 'b1c3') line = 'b2b'; else line = 'b' + (++i + 1); if (i < 4) { await sleep(500); const q = E.find(p, replies[k]); if (q) { await B.move(out(q.f), out(q.t)); p = E.make(p, q); draw(); } else p = E.passTurn(p); } }
     FX.yay(); for (const [s, e] of B.pcs) if (e.v > 0 && s > 39) dance(e); await told('byes', true); tick(2); await praise(true);
   },
   async wiggle({ v }) { clear(); const h = mk('hero bounce', Art.piece(v)); field.append(h); await told('w' + v); const b = button('yes', 'I did it'); b.classList.add('call'); acts.append(b); await press([b]); sparkle(h, 24); await cheer(0); tick(); await praise(true); },
@@ -217,7 +214,7 @@ const P = {
     const reach = s => { const v = b[s], r = (s / C | 0) - v, c = s % C, o = []; if (r < 0 || r >= R) return o; if (!b[r * C + c]) o.push(r * C + c); for (const d of [-1, 1]) if (c + d >= 0 && c + d < C && b[r * C + c + d] * v < 0) o.push(r * C + c + d); return o; }, all = t => b.flatMap((v, s) => v === t ? reach(s).map(q => [s, q]) : []);
     say(two ? 'race2' : 'race');
     for (;;) { let ms = all(side); if (!ms.length) { side = -side; ms = all(side); if (!ms.length) break; await told('pass', true); }
-      let f, t; if (side === 1 || two) { if (!first && two) say(side > 0 ? 'pink' : 'blue', true); else if (!first) $('words').textContent = LINES.go[0]; first = false; [f, t] = await turn(B, { from: () => [...new Set(ms.map(m => m[0]))], to: s => ms.filter(m => m[0] === s).map(m => m[1]), pink: side > 0, no: () => nope(1), none: () => say('none', true), hint: () => { const m = any(ms); B.hint(...m); } }); }
+      let f, t; if (side === 1 || two) { if (!first && two) say(side > 0 ? 'pink' : 'blue', true); else if (!first) $('words').textContent = LINES.go[0]; first = false; [f, t] = await turn(B, { from: () => [...new Set(ms.map(m => m[0]))], to: s => ms.filter(m => m[0] === s).map(m => m[1]), pink: side > 0, no: () => nope(1), none: () => say('none', true)}); }
       else { dots(); await sleep(900); const calmMs = ms.filter(m => m[1] < 25 && !all(1).some(q => q[1] === m[1] && false)); const slow = calmMs.length ? calmMs : ms; [f, t] = Math.random() < .5 ? slow.reduce((a, m) => (m[0] / C | 0) < (a[0] / C | 0) ? m : a) : any(slow); }
       await B.move(f, t); b[t] = b[f]; b[f] = 0; if (t < C || t >= 25) { won = side; FX.magic(); sparkle(B.pcs.get(t), 24); B.swap(t, 5 * side); break; } side = -side; }
     await ending(won > 0 ? (two ? 'pinkwin' : 'win') : won < 0 ? (two ? 'bluewin' : 'dwin') : 'tie'); tick(2);
@@ -228,25 +225,25 @@ const pips = v => Rules.WORTH[Math.abs(v)] ? Array(Rules.WORTH[Math.abs(v)]).fil
 const quietly = k => { $('words').textContent = LINES[k][0]; lastSaid = k; }, done1 = async k => { FX.star(); await told(k, true); tick(); await praise(true); };
 // One friend, one good move to find. test shows what goes wrong, or says yes.
 async function tryout(v, X, line, test, name, extra) {
-  clear(); const B = mkBoard(5, 5), lay = () => { for (const s of [...B.pcs.keys()]) B.drop(s); X.b.forEach((q, s) => q && B.piece(s, q)); }; let miss = 0, bm = null; lay(); extra && extra(B); if (line) say(line); else quietly(name); const danger = () => { if (X.from !== undefined) bm = B.beam(X.from, X.s); }; danger();
-  for (;;) { const [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, 5, X.s), pink: true, no: () => nope(v), help: miss > 2, hint: () => { say('try', true); B.hint(X.s, X.goal[0]); } }); bm && bm.remove(); await B.move(X.s, t); if (await test(B, t)) { sparkle(B.pcs.get(t)); dance(B.pcs.get(t)); grade(v, miss); return; } miss++; lay(); danger(); }
+  clear(); const B = mkBoard(5, 5), lay = () => { for (const s of [...B.pcs.keys()]) B.drop(s); X.b.forEach((q, s) => q && B.piece(s, q)); }; let miss = 0, bm = null; lay(); extra && extra(B); const spoken = line ? say(line) : Promise.resolve(); if (!line) quietly(name); if (!toldPawns && X.b.some(q => Math.abs(q) === 1)) { const rr = run; spoken.then(() => { if (rr === run && board === B && B.H && !B.lock && !toldPawns) { toldPawns = true; say('updown', true); } }); } const danger = () => { if (X.from !== undefined) bm = B.beam(X.from, X.s); }; danger();
+  for (;;) { const [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, 5, X.s), pink: true, no: () => nope(v)}); bm && bm.remove(); await B.move(X.s, t); if (await test(B, t)) { sparkle(B.pcs.get(t)); dance(B.pcs.get(t)); grade(v, miss); return; } miss++; lay(); danger(); }
 }
 const dots = () => { $('words').textContent = LINES.dragon[0]; if ($('who').dataset.w !== 'd') { $('who').innerHTML = Art.dragon; $('who').dataset.w = 'd'; } };
 const ending = async k => { if (k !== 'dwin' && k !== 'dmate' && k !== 'tie') { confetti(); FX.party(); } else FX.yay(); await told(k); await sleep(500); };
 // One turn: resolves with [from, to] when a piece that may go there does
-function turn(B, H) { const r = run; return new Promise((ok, no) => { B.lock = false; const go = async (f, t) => { if (r !== run) return no(GONE); clearTimeout(idleT); B.H = null; ok([f, t]); await new Promise(x => setTimeout(x, 0)); }; const inner = { ...H, go }; const oldNo = H.no; inner.no = (f, t) => { oldNo && oldNo(f, t); idle(() => H.hint && H.hint()); }; inner.picked = () => idle(() => H.hint && H.hint()); B.play(inner); if (H.help) H.hint(); idle(() => H.hint && H.hint()); }); }
+function turn(B, H) { const r = run; return new Promise((ok, no) => { B.lock = false; B.play({ ...H, go: async (f, t) => { if (r !== run) return no(GONE); B.H = null; ok([f, t]); await new Promise(x => setTimeout(x, 0)); } }); }); }
 async function who() { ready('race', 'race2', 'go', 'pink', 'blue', 'win'); clear(); const box = mk('tiles'); box.style.setProperty('--s', 'min(42cqw,62cqh,340px)'); field.append(box); const mkT = (a, t) => { const b = mk('tile sq', a + `<span>${t}</span>`, 'button'); box.append(b); return b; }, a = mkT(Art.dragon, 'Dot'), b = mkT(Art.hands, 'Grown-up'); say('who'); return press([a, false], [b, true]); }
 
 async function puzzle(v0, L, k) {
-  ready('no' + v0, 'try', 'stars', 'star'); clear(); let v = v0, s = L.s, left = [...L.stars], miss = 0, hints = 0; const n = L.n, B = mkBoard(n, n), things = new Map(), clouds = new Set(L.clouds); step = 0;
+  ready('no' + v0, 'stars', 'star'); clear(); let v = v0, s = L.s, left = [...L.stars], miss = 0; const n = L.n, B = mkBoard(n, n), things = new Map(), clouds = new Set(L.clouds); step = 0;
   for (const q of L.clouds) B.put(q, Art.cloud, 'cl'); for (const q of left) things.set(q, B.put(q, v === 1 ? Art.cupcake : Art.star, 'thing')); B.piece(s, v);
   say(v === 1 ? !left.length ? 'top' : k === 1 ? 'munch' : left.length > 1 ? 'cakes' : 'munch' : L.clouds.length && k === 4 ? (v === 2 ? 'hopcloud' : 'clouds') : left.length > 1 ? 'stars' : 'star');
   while (left.length || (v0 === 1 && v === 1)) {
-    const [f, t] = await turn(B, { from: () => [s], to: () => Rules.moves(v, s, n, new Set(left), clouds), pink: true, no: () => { miss++; nope(v); if (miss % 3 === 0) { const p = Rules.solve(v, { n, clouds: L.clouds }, s, left); if (p) B.hint(s, p[0]); } }, hint: () => { hints++; const p = Rules.solve(v, { n, clouds: L.clouds }, s, left); say('try', true); if (p) B.hint(s, p[0]); } });
+    const [f, t] = await turn(B, { from: () => [s], to: () => Rules.moves(v, s, n, new Set(left), clouds), pink: true, no: () => { miss++; nope(v); } });
     await B.move(f, t); s = t; if (left.includes(t)) { left = left.filter(q => q !== t); const e = things.get(t); FX.star(); sparkle(e, 10); e.remove(); if (!calm.matches) B.pcs.get(t).animate([{ scale: 1 }, { scale: 1.2 }, { scale: 1 }], 260); }
     if (v === 1 && t < n) { v = 5; FX.magic(); sparkle(B.pcs.get(t), 24); B.swap(t, 5); await told('magic', true); }
   }
-  clearTimeout(idleT); dance(B.pcs.get(s)); if (!band.next()) await cheer(miss + hints * 2); grade(v0, miss + hints * 2); await sleep(250);
+  dance(B.pcs.get(s)); if (!band.next()) await cheer(miss); grade(v0, miss); await sleep(250);
 }
 
 // Chess with the real rules, against Dot or a grown-up. The full game is kept if she stops partway. In a little game with pawns, a pawn at the top wins too.
@@ -263,10 +260,10 @@ async function chess(start, big) {
     if (side > 0 || two) {
       if (hers++ > 7 && !stop.isConnected) acts.append(stop);
       const mate1 = !two && ms.find(x => Engine.over(Engine.make(p, x)) === 'mate'), gift = !two && !mate1 && !chk && ms.filter(x => x.x > 1 && Engine.seeMove(p, x) >= 3).sort((a, b) => Engine.seeMove(p, b) - Engine.seeMove(p, a))[0];
-      if (chk) say('help', true); else if (!first && two) say(side > 0 ? 'pink' : 'blue', true); else if (mate1 && hers - nudged > 1) { nudged = hers; say('psstm', true); } else if (gift && hers - nudged > 3) { nudged = hers; say('psst', true); } else if (!first && $('who').dataset.w === 'd') say('go', true); let hints = 0;
-      const asked = turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: side > 0, none: () => say(chk ? 'help' : 'none', true), no: s => { chk ? say('help', true) : nope(Math.abs(p.b[inn(s)])); }, hint: () => { const x = mate1 || gift || Engine.best(p, 2).move; if (!x) return; if (hints++ && (mate1 || gift)) B.hint(out(x.f), out(x.t)); else wiggle(B.pcs.get(out(x.f))); } });
+      if (chk) say('help', true); else if (!first && two) say(side > 0 ? 'pink' : 'blue', true); else if (mate1 && hers - nudged > 1) { nudged = hers; say('psstm', true); } else if (gift && hers - nudged > 3) { nudged = hers; say('psst', true); } else if (!first && $('who').dataset.w === 'd') say('go', true);
+      const asked = turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: side > 0, none: () => say(chk ? 'help' : 'none', true), no: s => { chk ? say('help', true) : nope(Math.abs(p.b[inn(s)])); }});
       const got = await Promise.race([asked, new Promise(ok => { quit = ok; })]); quit = null;
-      if (got === 'stop') { B.H = null; clearTimeout(idleT); undo.remove(); stop.remove(); FX.yay(); await told(big ? 'later' : 'yay3'); tick(3); return; } if (!Array.isArray(got)) { p = got; B.H = null; clearTimeout(idleT); B.marks('sel', 'go', 'full', 'try', 'was'); draw(); continue; } m = ms.find(x => out(x.f) === got[0] && out(x.t) === got[1]);
+      if (got === 'stop') { B.H = null; undo.remove(); stop.remove(); FX.yay(); await told(big ? 'later' : 'yay3'); tick(3); return; } if (!Array.isArray(got)) { p = got; B.H = null; B.marks('sel', 'was'); draw(); continue; } m = ms.find(x => out(x.f) === got[0] && out(x.t) === got[1]);
       // Before a move that gives something away, she gets one chance to look again
       const q = Engine.make(p, m), key = m.f + '-' + m.t; if (!two && !chk && Engine.over(q) !== 'mate' && warned !== Engine.fen(p) + key && Engine.see(q, m.t) - Rules.WORTH[Math.abs(p.b[m.t])] >= 2) { warned = Engine.fen(p) + key; const by = Engine.legal(q, true).filter(x => x.t === m.t).sort((a, b) => Rules.WORTH[-q.b[a.f]] - Rules.WORTH[-q.b[b.f]])[0]; await B.move(out(m.f), out(m.t)); const bm = by && B.beam(out(by.f), out(m.t)); by && wiggle(B.pcs.get(out(by.f))); FX.boing(); await told('careful', true); bm && bm.remove(); await B.move(out(m.t), out(m.f)); draw(); continue; }
     } else { dots(); await sleep(900); m = dotMove(p, ms); }
