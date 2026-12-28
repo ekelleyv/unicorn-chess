@@ -75,8 +75,8 @@ const Rules = (() => {
   function biggest(v, r = Math.random) { // all can be caught safely: which one is worth the most stars?
     for (let t = 0; t < 20000; t++) { const n = 5, p = spread(n, 4, r), b = blank(); b[p[0]] = v; const kinds = [[1, 3, 5], [1, 4, 5], [1, 2, 4], [2, 4, 5], [1, 3, 4]][r() * 5 | 0]; p.slice(1).forEach((s, i) => { b[s] = -kinds[i]; }); const hit = foes(b, n, p[0]).filter(x => alone(b, n, p[0], x)); if (hit.length < 2 || foes(b, n, p[0]).length !== hit.length) continue; const top = Math.max(...hit.map(x => WORTH[-b[x]])); return { n, b, s: p[0], goal: hit.filter(x => WORTH[-b[x]] === top) }; } return null;
   }
-  function swapping(yes, r = Math.random) { // hers can take, and a blue friend would take back
-    for (let t = 0; t < 40000; t++) { const n = 5, p = spread(n, 3, r), b = blank(), v = some([2, 3, 4, 5], r), w = some([1, 2, 3, 4, 5], r); if (yes ? WORTH[w] <= WORTH[v] : WORTH[w] >= WORTH[v]) continue; b[p[0]] = v; b[p[1]] = -w; b[p[2]] = -some([1, 2, 3, 4], r); if (b[p[2]] === -1 && p[2] > 19) continue; if (!reach(b, n, p[0]).includes(p[1]) || eyes(b, n, -1).has(p[0])) continue; const g = back(put(b, p[0], p[1]), n, p[1], -1); if (g === p[2]) return { n, b, s: p[0], t: p[1], g, yes }; } return null;
+  function swapping(yes, r = Math.random, open = false) { // hers can take, and a blue friend would take back
+    for (let t = 0; t < 40000; t++) { const n = 5, p = spread(n, 3, r), b = blank(), v = some([2, 3, 4, 5], r), w = some([1, 2, 3, 4, 5], r); if (yes ? WORTH[w] <= WORTH[v] : WORTH[w] >= WORTH[v]) continue; b[p[0]] = v; b[p[1]] = -w; b[p[2]] = -some([1, 2, 3, 4], r); if (b[p[2]] === -1 && p[2] > 19) continue; if (!reach(b, n, p[0]).includes(p[1]) || eyes(b, n, -1).has(p[0])) continue; const g = back(put(b, p[0], p[1]), n, p[1], -1); if (open ? g < 0 : g === p[2]) return { n, b, s: p[0], t: p[1], g, yes }; } return null;
   }
   function rescuing(kind, r = Math.random) { // check, and the king has nowhere to run: a friend stands in the way, or catches the one who is looking
     for (let t = 0; t < 200000; t++) { const n = 5, p = spread(n, 5, r), b = blank(); if (p[0] < 20) continue; b[p[0]] = 6; b[p[1]] = some([2, 3, 4, 5], r); b[p[2]] = some([1, 2, 3, 4], r); b[p[3]] = -some([3, 4, 5], r); b[p[4]] = -some([3, 4, 5], r); if ((b[p[2]] === 1 && p[2] < 5) || !checked(b, n, 1)) continue; const goal = legal(b, n, 1); if (!goal.length || goal.length > 3 || goal.some(([f]) => f === p[0])) continue; const takes = goal.filter(([, x]) => b[x] < 0).length; if (kind === 'take' ? takes !== goal.length : takes) continue; const from = back(b, n, p[0], -1); return { n, b, goal, k: p[0], from }; } return null;
@@ -87,6 +87,15 @@ const Rules = (() => {
   function helping(r = Math.random) { // the queen gives checkmate with a friend behind her
     for (let t = 0; t < 200000; t++) { const n = 5, p = spread(n, 4, r), b = blank(), c = some([0, 1, 2, 3, 4], r); if (p.some(x => x === c)) continue; b[c] = -6; b[p[0]] = 5; b[p[1]] = some([1, 2, 3, 4], r); b[p[2]] = -some([1, 2, 3], r); if ((b[p[1]] === 1 && p[1] < 5) || near(p[0], c, n) || checked(b, n, -1)) continue; const goal = legal(b, n, 1).filter(([f, to]) => mated(put(b, f, to), n, -1)); if (goal.length !== 1 || goal[0][0] !== p[0]) continue; const q = put(b, p[0], goal[0][1]); q[p[1]] = 0; if (mated(q, n, -1)) continue; return { n, b, goal }; } return null;
   }
-  return { WORTH, back, alone, foes, lonely, running, forking, biggest, swapping, rescuing, backing, helping, moves, solve, safe, path, reach, eyes, put, king, checked, legal, mated, catching, tiptoe, checking, saving, mating, near };
+  function counting(v, r = Math.random) { // some blue friends can be caught, others are blocked or out of reach
+    const want = [1, 2, 2, 3, 3, 0][r() * 6 | 0]; for (let t = 0; t < 40000; t++) { const p = spread(5, 7, r), b = blank(); if (v === 1 && p[0] < 5) continue; b[p[0]] = v; p.slice(1, 6).forEach(s => { b[s] = -some([1, 2, 3, 4], r); }); b[p[6]] = some([1, 2], r); if (foes(b, 5, p[0]).length === (v === 1 ? Math.min(want, 2) : want)) return { b, s: p[0] }; } return null;
+  }
+  function painting(v, r = Math.random) { // a blue friend with others in the way
+    for (let t = 0; t < 40000; t++) { const p = spread(5, 4, r), b = blank(); if (v === 1 && p[0] > 19) continue; b[p[0]] = -v; p.slice(1).forEach(s => { b[s] = some([1, 2, 3, 4], r); }); const want = v === 1 ? [...eyes(b.map((x, s) => s === p[0] ? x : 0), 5, -1)] : reach(b, 5, p[0]); if (want.length >= (v === 1 ? 2 : 4) && want.length <= 9 && (v < 3 || want.some(s => b[s]))) return { b, s: p[0], want }; } return null;
+  }
+  function planning(v, k, r = Math.random) { // one star, exactly k moves away
+    for (let t = 0; t < 60000; t++) { const cl = 2 + (r() * 5 | 0) + (k > 2 ? 2 : 0), p = spread(5, 2 + cl, r), L = { n: 5, s: p[0], stars: [p[1]], clouds: p.slice(2) }, q = solve(v, L); if (q && q.length === k) return L; } return null;
+  }
+  return { counting, painting, planning, WORTH, back, alone, foes, lonely, running, forking, biggest, swapping, rescuing, backing, helping, moves, solve, safe, path, reach, eyes, put, king, checked, legal, mated, catching, tiptoe, checking, saving, mating, near };
 })();
 if (typeof module !== 'undefined') module.exports = Rules;

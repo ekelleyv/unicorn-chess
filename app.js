@@ -7,10 +7,10 @@ const ICON = { home: '<svg viewBox="0 0 24 24"><path d="M3 11.500L12 4l9 7.500V2
 /* ---------- what is remembered ---------- */
 // day: the next day to play, top: days finished, step: where today got to, last: the date a day was last finished, sk: how well each friend is known (0 to 5)
 // dot: how well Dot plays (0 to 4). plan: which 20 days this progress belongs to
-const fresh = () => ({ v: 1, plan: 2, dot: 1, day: 0, top: 0, step: 0, last: '', name: '', asked: false, sk: [0, 3, 3, 3, 3, 3, 3], big: null, mute: false, uid: '', at: 0 });
+const fresh = () => ({ v: 1, plan: 2, dot: 2, day: 0, top: 0, step: 0, last: '', name: '', asked: false, th: 1, seen: [], coach: false, tough: 1, sk: [0, 3, 3, 3, 3, 3, 3], big: null, mute: false, uid: '', at: 0 });
 const valid = o => o && o.v === 1 && Array.isArray(o.sk);
 // Progress from the first set of days keeps its presents and starts the new days
-const fit = o => o.plan === 2 ? { ...fresh(), ...o } : { ...fresh(), at: o.at, uid: o.uid || '', mute: !!o.mute, top: o.top || 0, sk: o.sk.map(x => Math.max(3, x)) };
+const fit = o => o.plan === 2 ? { ...fresh(), ...o, ...(o.tough ? {} : { tough: 1, dot: Math.max(2, o.dot) }) } : { ...fresh(), at: o.at, uid: o.uid || '', mute: !!o.mute, top: o.top || 0, sk: o.sk.map(x => Math.max(3, x)) };
 let S = fresh(), doc = null, timer = 0, busy = false, dirty = false; try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) S = fit(o); } catch (e) {}
 const note = t => { $('warn').textContent = t; };
 function save() { S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} dirty = true; if (doc && !timer) timer = setTimeout(flush, 800); }
@@ -80,7 +80,7 @@ function mkBoard(c, r, spare) {
   const at = (e, s) => { e.style.setProperty('--x', s % c); e.style.setProperty('--y', s / c | 0); };
   const B = { el, cells, pcs, c, r, H: null, sel: -1, lock: false,
     put(s, html, cls) { const e = mk('on ' + cls, html); at(e, s); el.append(e); return e; },
-    piece(s, v) { const e = B.put(s, Art.piece(v), 'pc'); e.v = v; if (c === 5 && Math.abs(v) === 1) e.append(mk('way ' + (v > 0 ? 'up1' : 'down1'), WAY, 'span')); // which way this pawn walks
+    piece(s, v) { const e = B.put(s, Art.piece(v), 'pc'); e.v = v; if ((c === 5 || B.way) && Math.abs(v) === 1) e.append(mk('way ' + (v > 0 ? 'up1' : 'down1'), WAY, 'span')); // which way this pawn walks
       pcs.set(s, e); return e; },
     marks(...cs) { for (const d of cells) { d.classList.remove(...cs); } },
     beam(f, t) { const x = s => (s % c + .5) / c * 100, y = s => ((s / c | 0) + .5) / r * 100, w = el.clientWidth, h = el.clientHeight, dx = (x(t) - x(f)) * w / 100, dy = (y(t) - y(f)) * h / 100, e = mk('beam'); e.style.cssText = `left:${x(f)}%;top:calc(${y(f)}% - 1.6%);width:${Math.hypot(dx, dy)}px;rotate:${Math.atan2(dy, dx)}rad`; el.append(e); return e; },
@@ -113,6 +113,11 @@ const cheer = async tried => { FX.yay(); await told(tried > 2 ? 'yay4' : any(['y
 const grade = (v, miss) => { S.sk[v] = Math.max(0, Math.min(5, S.sk[v] + (miss < 2 ? .5 : miss > 4 ? -.5 : 0))); };
 
 /* ---------- the games ---------- */
+// th (0 to 4) is how hard the puzzles are: more friends on the board as she gets better. Recent ones don't come back.
+function pickPuzzle(k) {
+  const kinds = k === 'mix' ? any([['free'], ['save'], ['two'], ['mate'], ['free', 'two'], ['save', 'two']]) : [k], all = PUZZLES.filter(z => kinds.includes(z.k)), a = Math.min(.75, S.th / 5) * all.length | 0, near = all.slice(a, a + Math.max(12, all.length * .3)), fresh1 = near.filter(z => !S.seen.includes(z.f)), z = any(fresh1.length ? fresh1 : near);
+  S.seen = [...S.seen, z.f].slice(-80); return z;
+}
 const P = {
   async meet({ v }) {
     ready('no' + v, 'star', 'stars'); clear(); const n = 5, B = mkBoard(5, 5); let s = v === 1 ? 22 : 12; const e = B.piece(s, v); if (!calm.matches) e.animate([{ scale: 0 }, { scale: 1.3 }, { scale: 1 }], 600); FX.magic(); const talk = told('hi' + v); talk.catch(() => {}); await sleep(1500);
@@ -150,10 +155,10 @@ const P = {
       await turn(B, { from: () => [X.s], to: () => X.goal, pink: true, no: () => { miss++; if (miss === 1) say('catchno', true); else nope(v) }}); await B.move(X.s, X.goal[0]); FX.star(); dance(B.pcs.get(X.goal[0])); await told('got', true); grade(v, miss); tick(); await praise(true); }
   },
   async tiptoe({ p }) {
-    ready('tip', 'tip2', 'seen'); for (const [i, v] of p.entries()) { clear(); const X = Rules.tiptoe(v), n = 5, B = mkBoard(5, 5); let s = X.s, g = X.guard[1], seen = X.seen, miss = 0; const star = B.put(X.stars[0], Art.star, 'thing'); B.piece(s, v); B.piece(g, -X.guard[0]); const shade = () => seen.forEach(q => B.cells[q].classList.add('look')); if (i < 2) shade(); say(i < 2 ? 'tip' : 'tip2');
+    ready('tip', 'tip2', 'seen'); for (const [i, v] of p.entries()) { clear(); const X = Rules.tiptoe(v), n = 5, B = mkBoard(5, 5); let s = X.s, g = X.guard[1], seen = X.seen, miss = 0; const star = B.put(X.stars[0], Art.star, 'thing'); B.piece(s, v); B.piece(g, -X.guard[0]); const shade = () => seen.forEach(q => B.cells[q].classList.add('look'));  say(i < 1 ? 'tip' : 'tip2');
       while (s !== X.stars[0]) { const cl = new Set(g >= 0 ? [g] : []), real = () => { const b = Array(25).fill(0); b[s] = v; if (g >= 0) b[g] = -1; b[X.stars[0]] = -1; return Rules.reach(b, n, s); };
         const [f, t] = await turn(B, { from: () => [s], to: real, pink: true, no: () => { miss++; nope(v); } });
-        await B.move(f, t); if (t === g) { g = -1; seen = []; B.marks('look'); FX.star(); await told('got', true); s = t; } else if (seen.includes(t)) { miss++; shade(); const bm = B.beam(g, t); FX.boing(); wiggle(B.pcs.get(g)); await told('seen', true); bm.remove(); await B.move(t, f); if (i >= 2 && miss < 2) B.marks('look'); } else s = t; }
+        await B.move(f, t); if (t === g) { g = -1; seen = []; B.marks('look'); FX.star(); await told('got', true); s = t; } else if (seen.includes(t)) { miss++; shade(); const bm = B.beam(g, t); FX.boing(); wiggle(B.pcs.get(g)); await told('seen', true); bm.remove(); await B.move(t, f); if (miss < 3) B.marks('look'); } else s = t; }
       star.remove(); FX.star(); sparkle(B.pcs.get(s)); dance(B.pcs.get(s)); await cheer(miss); tick(); await praise(true); }
   },
   async check({ p }) {
@@ -162,8 +167,8 @@ const P = {
       B.beam(t, k); FX.magic(); wiggle(B.pcs.get(k)); dance(B.pcs.get(t)); await told('checkyes', true); await sleep(500); grade(v, miss); tick(); await praise(true); }
   },
   async save({ p }) {
-    ready('save', 'saveyes', 'saveno'); for (const [i, v] of p.entries()) { clear(); const X = Rules.saving(v), n = 5, B = mkBoard(5, 5); X.b.forEach((q, s) => q && B.piece(s, q)); let bm = B.beam(X.from, X.s), miss = 0, t; if (i % 3 === 0) say('save'); else { $('words').textContent = LINES.save[0]; lastSaid = 'save'; }
-      for (;;) { [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, n, X.s), pink: true, no: () => nope(6)}); bm.remove(); await B.move(X.s, t); if (X.goal.includes(t)) break; miss++; bm = B.beam(X.from, t); FX.boing(); wiggle(B.pcs.get(t)); await told('saveno', true); bm.remove(); await B.move(t, X.s); bm = B.beam(X.from, X.s); }
+    ready('save', 'saveyes', 'saveno'); for (const [i, v] of p.entries()) { clear(); const X = Rules.saving(v), n = 5, B = mkBoard(5, 5); X.b.forEach((q, s) => q && B.piece(s, q)); let miss = 0, t; if (i % 3 === 0) say('save'); else { $('words').textContent = LINES.save[0]; lastSaid = 'save'; }
+      for (;;) { [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, n, X.s), pink: true, no: () => nope(6)}); await B.move(X.s, t); if (X.goal.includes(t)) break; miss++; const bm = B.beam(Rules.back(Rules.put(X.b, X.s, t), n, t, -1), t); FX.boing(); wiggle(B.pcs.get(t)); await told('saveno', true); bm.remove(); await B.move(t, X.s); }
       FX.star(); sparkle(B.pcs.get(t)); dance(B.pcs.get(t)); await told('saveyes', true); grade(6, miss); tick(); await praise(true); }
   },
   async mate({ p }) {
@@ -183,7 +188,7 @@ const P = {
     ready('fork', 'forkno', 'forkbad', 'forkyes'); for (const [i, v] of p.entries()) { let X = null; while (!X) X = Rules.forking(v); await tryout(v, X, i % 3 ? null : 'fork', async (B, t) => { const q = Rules.put(X.b, X.s, t), hit = Rules.foes(q, 5, t); if (X.goal.includes(t)) { for (const h of hit) { B.beam(t, h); wiggle(B.pcs.get(h)); } return true; } const g = Rules.back(q, 5, t, -1), bs = (g >= 0 ? [[g, t]] : hit.map(h => [t, h])).map(x => B.beam(...x)); FX.boing(); await told(g >= 0 ? 'forkbad' : 'forkno', true); bs.forEach(b => b.remove()); return false; }, 'fork'); await done1('forkyes'); }
   },
   async best({ p }) {
-    ready('best', 'bestno', 'bestyes'); for (const [i, v] of p.entries()) { const X = Rules.biggest(v), box = mk('tally'); await tryout(v, X, i % 3 ? null : 'best', async (B, t) => { if (X.goal.includes(t)) return true; FX.boing(); await told(X.b[t] < 0 ? 'bestno' : 'catchno', true); return false; }, 'best', B => { if (i < 3) { for (const x of [...new Set(X.b.filter(q => q < 0))].sort((a, b) => b - a)) box.append(count(x)); field.append(box); B.el.style.setProperty('--spare', '108px'); } }); await done1('bestyes'); }
+    ready('best', 'bestno', 'bestyes'); for (const [i, v] of p.entries()) { const X = Rules.biggest(v), box = mk('tally'); await tryout(v, X, i % 3 ? null : 'best', async (B, t) => { if (X.goal.includes(t)) return true; FX.boing(); await told(X.b[t] < 0 ? 'bestno' : 'catchno', true); return false; }, 'best', B => { if (i < 1) { for (const x of [...new Set(X.b.filter(q => q < 0))].sort((a, b) => b - a)) box.append(count(x)); field.append(box); B.el.style.setProperty('--spare', '108px'); } }); await done1('bestyes'); }
   },
   async worth({ quick }) {
     ready('more2', 'v1', 'v2', 'v3', 'v4', 'v5'); clear(); if (!quick) { const box = mk('tally shelf'); field.append(box); await told('worth'); for (const v of [1, 2, 3, 4, 5]) { const c = count(v); box.append(c); FX.star(); await told('v' + v); } const b = button('next', 'Next'); b.classList.add('call'); acts.append(b); await press([b]); }
@@ -191,13 +196,13 @@ const P = {
       const r = run, reveal = () => ts.forEach(b => { b.nextSibling.innerHTML = pips(b.v); }); await new Promise((ok, no) => ts.forEach(b => tap(b, () => { if (r !== run) return no(GONE); reveal(); if (b === win) return ok(); FX.boing(); wiggle(b); say('swapno', true); }))); FX.star(); sparkle(win); dance(win); await told('v' + win.v, true); tick(); await praise(true); }
   },
   async swap({ p }) {
-    ready('swap', 'swapy', 'swapn', 'swapno'); for (const [i, yes] of p.entries()) { clear(); const X = Rules.swapping(!!yes), B = mkBoard(5, 5, innerWidth < 600 ? '250px' : '204px'); X.b.forEach((q, s) => q && B.piece(s, q)); const v = X.b[X.s], w = X.b[X.t], a = B.beam(X.s, X.t); B.beam(X.g, X.t).classList.add('blue');
-      const box = mk('tally ask'), y = button('yes', 'Yes, good swap'), n = button('no', 'No, thank you', 'dn no'); box.append(count(v), n, y, count(w)); field.append(box); i % 3 ? quietly('swap') : say('swap'); const r = run, right = yes ? y : n; await new Promise((ok, no) => [y, n].forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b === right) return ok(); FX.boing(); wiggle(b); say('swapno', true); for (const c of box.querySelectorAll('.pips')) wiggle(c); })));
-      B.el.querySelectorAll('.beam').forEach(e => e.remove()); FX.star(); sparkle(right); if (yes) { await B.move(X.s, X.t); await sleep(300); await B.move(X.g, X.t); } else wiggle(B.pcs.get(X.s)); await told(yes ? 'swapy' : 'swapn', true); tick(); await praise(true); }
+    ready('swap', 'swapy', 'swapn', 'swapno'); for (const [i, yes] of p.entries()) { clear(); const X = yes === 2 ? Rules.swapping(true, Math.random, true) : Rules.swapping(!!yes), B = mkBoard(5, 5, innerWidth < 600 ? '250px' : '204px'); X.b.forEach((q, s) => q && B.piece(s, q)); const v = X.b[X.s], w = X.b[X.t], a = B.beam(X.s, X.t);
+      const box = mk('tally ask shut'), y = button('yes', 'Yes, good swap'), n = button('no', 'No, thank you', 'dn no'); box.append(count(v), n, y, count(w)); field.append(box); i % 3 ? quietly('swap') : say('swap'); const r = run, right = yes ? y : n; await new Promise((ok, no) => [y, n].forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b === right) return ok(); FX.boing(); wiggle(b); box.classList.remove('shut'); say('swapno', true); })));
+      B.el.querySelectorAll('.beam').forEach(e => e.remove()); box.classList.remove('shut'); FX.star(); sparkle(right); if (yes) { await B.move(X.s, X.t); await sleep(300); if (X.g >= 0) await B.move(X.g, X.t); } else wiggle(B.pcs.get(X.s)); await told(yes ? 'swapy' : 'swapn', true); tick(); await praise(true); }
   },
   async rescue({ p }) {
-    ready('block', 'take', 'saveno', 'saveyes'); for (const [i, kind] of p.entries()) { clear(); let X = null; while (!X) X = Rules.rescuing(kind); const n = 5, B = mkBoard(5, 5), own = X.b.flatMap((v, s) => v > 0 ? [s] : []); X.b.forEach((q, s) => q && B.piece(s, q)); let bm = B.beam(X.from, X.k), miss = 0, f, t; say(kind);
-      for (;;) { [f, t] = await turn(B, { from: () => own.filter(s => Rules.reach(X.b, n, s).length), to: s => Rules.reach(X.b, n, s), pink: true, no: s => nope(X.b[s]), none: () => say('none', true)}); const hit = X.b[t]; bm.remove(); await B.move(f, t); if (X.goal.some(g => g[0] === f && g[1] === t)) break; miss++; const q = Rules.put(X.b, f, t), k = q.indexOf(6), g = Rules.back(q, n, k, -1); bm = B.beam(g, k); FX.boing(); wiggle(B.pcs.get(k)); await told('saveno', true); bm.remove(); await B.move(t, f); if (hit) B.piece(t, hit); bm = B.beam(X.from, X.k); }
+    ready('block', 'take', 'saveno', 'saveyes'); for (const [i, kind] of p.entries()) { clear(); let X = null; while (!X) X = Rules.rescuing(kind); const n = 5, B = mkBoard(5, 5), own = X.b.flatMap((v, s) => v > 0 ? [s] : []); X.b.forEach((q, s) => q && B.piece(s, q)); let bm = null, miss = 0, f, t; say(kind);
+      for (;;) { [f, t] = await turn(B, { from: () => own.filter(s => Rules.reach(X.b, n, s).length), to: s => Rules.reach(X.b, n, s), pink: true, no: s => nope(X.b[s]), none: () => say('none', true)}); const hit = X.b[t]; await B.move(f, t); if (X.goal.some(g => g[0] === f && g[1] === t)) break; miss++; const q = Rules.put(X.b, f, t), k = q.indexOf(6), g = Rules.back(q, n, k, -1); bm = B.beam(g, k); FX.boing(); wiggle(B.pcs.get(k)); await told('saveno', true); bm.remove(); await B.move(t, f); if (hit) B.piece(t, hit); }
       dance(B.pcs.get(t)); sparkle(B.pcs.get(t)); dance(B.pcs.get(X.k)); await done1('saveyes'); }
   },
   async begin() { // how to start a game: middle pawn, knight, bishop, castle
@@ -206,6 +211,48 @@ const P = {
     for (let i = 0, k = 0, line = 'b1'; i < 4; k++) { const ms = E.legal(p).filter(m => !m.p), ok = ms.filter(good[i]); say(line); let m;
       for (;;) { const [f, t] = await turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: true, none: () => say(line, true), no: () => say(line, true) }); m = ms.find(x => out(x.f) === f && out(x.t) === t); await B.move(f, t); if (ok.includes(m)) break; FX.boing(); await told('bno', true); const hit = p.b[m.t]; await B.move(t, f); if (hit) draw(); }
       p = E.make(p, m); draw(); FX.star(); sparkle(B.pcs.get(out(m.t)), 10); if (E.uci(m) === 'b1c3') line = 'b2b'; else line = 'b' + (++i + 1); if (i < 4) { await sleep(500); const q = E.find(p, replies[k]); if (q) { await B.move(out(q.f), out(q.t)); p = E.make(p, q); draw(); } else p = E.passTurn(p); } }
+    FX.yay(); for (const [s, e] of B.pcs) if (e.v > 0 && s > 39) dance(e); await told('byes', true); tick(2); await praise(true);
+  },
+  // Real positions, checked with Stockfish. She isn't told who should move or why; a wrong move is played out so she sees what happens.
+  async think({ k, n }) {
+    ready('think', 'think2', 'oh', 'okay', 'slow', 'first1', 'first2', 'w_free', 'w_save', 'tricky'); const E = Engine, out = i => (7 - (i >> 4)) * 8 + (i & 7), inn = s => (7 - (s / 8 | 0)) * 16 + s % 8;
+    for (let i = 0; i < n; i++) {
+      const Z = pickPuzzle(k), p = E.parse(Z.f); clear(); const B = mkBoard(8, 8); B.way = true; const lay = q => { for (const s of [...B.pcs.keys()]) if (q.b[inn(s)] !== B.pcs.get(s).v) B.drop(s); for (let s = 0; s < 64; s++) if (q.b[inn(s)] && !B.pcs.has(s)) B.piece(s, q.b[inn(s)]); }; lay(p);
+      const ms = E.legal(p).filter(m => !m.p || m.p === 5); let miss = 0, m; i % 3 ? quietly('think2') : say(i ? 'think2' : 'think');
+      for (;;) {
+        const [f, t] = await turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: true, none: () => say('none', true), no: s => E.check(p) ? say('help', true) : nope(Math.abs(p.b[inn(s)])) }); m = ms.find(x => out(x.f) === f && out(x.t) === t);
+        await B.move(f, t); const q = E.make(p, m); lay(q); if (Z.ok.includes(E.uci(m))) break; miss++; const r = E.over(q) ? null : E.best(q, 2).move, bites = r && (r.x || E.over(E.make(q, r)) === 'mate');
+        await sleep(500); if (bites) { await B.move(out(r.f), out(r.t)); FX.boing(); await told('oh', true); } else { FX.boing(); await told('okay', true); } await sleep(300); lay(p); if (miss === 2) await told('slow', true);
+        if (miss > 4) { const g = E.find(p, Z.ok[0]); await told('tricky', true); await B.move(out(g.f), out(g.t)); m = g; break; }
+      }
+      const s = out(m.t); if (miss < 5) { FX.star(); sparkle(B.pcs.get(s)); dance(B.pcs.get(s)); } S.th = Math.max(0, Math.min(4, S.th + (miss ? miss > 2 ? -.35 : 0 : .3)));
+      if (miss < 5) await told(Z.k === 'mate' ? 'mateyes' : miss ? { free: 'w_free', save: 'w_save', two: 'forkyes' }[Z.k] : any(['first1', 'first2', { free: 'w_free', save: 'w_save', two: 'forkyes' }[Z.k]]), true); tick(); await praise(true);
+    }
+  },
+  // Look, don't touch: how many could this friend catch?
+  async count({ p }) {
+    ready('count', 'countno', 'countyes'); for (const [i, v] of p.entries()) { clear(); const X = Rules.counting(v), B = mkBoard(5, 5, innerWidth < 600 ? '96px' : '132px'), hit = Rules.foes(X.b, 5, X.s); X.b.forEach((q, s) => q && B.piece(s, q)); B.cells[X.s].classList.add('sel'); const row = mk('nums'); field.append(row); i % 2 ? quietly('count') : say('count'); const r = run; let miss = 0;
+      const bs = [0, 1, 2, 3, 4].map(x => { const b = mk('num', x, 'button'); b.v = x; row.append(b); return b; }); await new Promise((ok, no) => bs.forEach(b => tap(b, () => { if (r !== run) return no(GONE); if (b.v === hit.length) return ok(); miss++; FX.boing(); wiggle(b); say('countno', true); }))); for (const h of hit) { B.beam(X.s, h); wiggle(B.pcs.get(h)); } sparkle(bs[hit.length]); FX.star(); await told('countyes', true); grade(v, miss); tick(); await praise(true); }
+  },
+  // Mark every square a blue friend is looking at
+  async paint({ p }) {
+    ready('paint', 'paintno', 'paintyes'); for (const [i, v] of p.entries()) { clear(); const X = Rules.painting(v), B = mkBoard(5, 5), on = new Set(); X.b.forEach((q, s) => q && B.piece(s, q)); B.cells[X.s].classList.add('sel'); const b = button('yes', 'I’m done'); acts.append(b); i % 2 ? quietly('paint') : say('paint'); const r = run; let miss = 0;
+      B.cells.forEach((c, s) => { if (s !== X.s) tap(c, () => { if (r !== run || b.done) return; FX.tap(); on.has(s) ? on.delete(s) : on.add(s); c.classList.toggle('look', on.has(s)); }); });
+      await new Promise((ok, no) => tap(b, () => { if (r !== run) return no(GONE); const extra = [...on].filter(s => !X.want.includes(s)), left = X.want.filter(s => !on.has(s)); if (!extra.length && !left.length) { b.done = true; return ok(); } miss++; FX.boing(); wiggle(B.pcs.get(X.s)); say('paintno', true); if (miss > 1) extra.forEach(s => { on.delete(s); B.cells[s].classList.remove('look'); }); if (miss > 3) left.slice(0, 1).forEach(s => { on.add(s); B.cells[s].classList.add('look'); }); }));
+      FX.magic(); for (const s of X.want) sparkle(B.cells[s], 4); dance(B.pcs.get(X.s)); await told('paintyes', true); tick(); await praise(true); }
+  },
+  // Get there in exactly so many moves, so she has to see the whole way first
+  async plan({ p, n }) {
+    ready('plan2', 'plan3', 'planno', 'planyes'); for (const [i, v] of p.entries()) { clear(); const X = Rules.planning(v, n), B = mkBoard(5, 5), row = mk('steps'); acts.append(row); for (const c of X.clouds) B.put(c, Art.cloud, 'cl'); const star = B.put(X.stars[0], Art.star, 'thing'); B.piece(X.s, v); let s = X.s, left = n, miss = 0; const cl = new Set(X.clouds), foot = () => { row.innerHTML = Array.from({ length: n }, (_, j) => `<i class="${j < left ? 'full' : ''}"></i>`).join(''); }; foot(); i % 2 ? quietly('plan' + n) : say('plan' + n);
+      while (s !== X.stars[0]) { const [f, t] = await turn(B, { from: () => [s], to: () => Rules.moves(v, s, 5, new Set(X.stars), cl), pink: true, no: () => nope(v) }); await B.move(f, t); s = t; left--; foot(); if (!left && s !== X.stars[0]) { miss++; FX.boing(); await told('planno', true); B.drop(s); s = X.s; B.piece(s, v); left = n; foot(); } }
+      star.remove(); FX.star(); sparkle(B.pcs.get(s)); dance(B.pcs.get(s)); await told('planyes', true); grade(v, miss); tick(); await praise(true); }
+  },
+  // Start a game with nobody telling her how: friends out, king castled
+  async begin2() {
+    ready('bal', 'balno', 'byes', 'oh'); const E = Engine, out = i => (7 - (i >> 4)) * 8 + (i & 7), inn = s => (7 - (s / 8 | 0)) * 16 + s % 8; clear(); const B = mkBoard(8, 8), draw = p => { for (const s of [...B.pcs.keys()]) if (p.b[inn(s)] !== B.pcs.get(s).v) B.drop(s); for (let s = 0; s < 64; s++) if (p.b[inn(s)] && !B.pcs.has(s)) B.piece(s, p.b[inn(s)]); }; let p = E.parse(FULL), k = 0, castled = false; draw(p); say('bal');
+    for (;;) { const ms = E.legal(p).filter(m => !m.p || m.p === 5); const [f, t] = await turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: true, none: () => say('none', true), no: s => nope(Math.abs(p.b[inn(s)])) }), m = ms.find(x => out(x.f) === f && out(x.t) === t), v = Math.abs(p.b[m.f]);
+      await B.move(f, t); p = E.make(p, m); draw(p); k++; if (m.c) { castled = true; break; } if (v === 6 || k > 11) { FX.boing(); await told('balno', true); p = E.parse(FULL); k = 0; draw(p); continue; }
+      await sleep(500); const ks = E.legal(p).filter(x => !x.p && E.over(E.make(p, x)) !== 'mate' && !E.check(E.make(p, x))), won = ks.filter(x => x.x > 1 && E.seeMove(p, x) >= 2), calmOnes = ks.filter(x => !x.x && ['e7e5', 'b8c6', 'g8f6', 'd7d6', 'f8e7', 'a7a6', 'h7h6'].includes(E.uci(x))), q = won[0] || calmOnes[0] || any(ks); if (!q) { p = E.passTurn(p); continue; } await B.move(out(q.f), out(q.t)); p = E.make(p, q); draw(p); if (won[0]) await told('oh', true); }
     FX.yay(); for (const [s, e] of B.pcs) if (e.v > 0 && s > 39) dance(e); await told('byes', true); tick(2); await praise(true);
   },
   async wiggle({ v }) { clear(); const h = mk('hero bounce', Art.piece(v)); field.append(h); await told('w' + v); const b = button('yes', 'I did it'); b.classList.add('call'); acts.append(b); await press([b]); sparkle(h, 24); await cheer(0); tick(); await praise(true); },
@@ -225,8 +272,8 @@ const pips = v => Rules.WORTH[Math.abs(v)] ? Array(Rules.WORTH[Math.abs(v)]).fil
 const quietly = k => { $('words').textContent = LINES[k][0]; lastSaid = k; }, done1 = async k => { FX.star(); await told(k, true); tick(); await praise(true); };
 // One friend, one good move to find. test shows what goes wrong, or says yes.
 async function tryout(v, X, line, test, name, extra) {
-  clear(); const B = mkBoard(5, 5), lay = () => { for (const s of [...B.pcs.keys()]) B.drop(s); X.b.forEach((q, s) => q && B.piece(s, q)); }; let miss = 0, bm = null; lay(); extra && extra(B); const spoken = line ? say(line) : Promise.resolve(); if (!line) quietly(name); if (!toldPawns && X.b.some(q => Math.abs(q) === 1)) { const rr = run; spoken.then(() => { if (rr === run && board === B && B.H && !B.lock && !toldPawns) { toldPawns = true; say('updown', true); } }); } const danger = () => { if (X.from !== undefined) bm = B.beam(X.from, X.s); }; danger();
-  for (;;) { const [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, 5, X.s), pink: true, no: () => nope(v)}); bm && bm.remove(); await B.move(X.s, t); if (await test(B, t)) { sparkle(B.pcs.get(t)); dance(B.pcs.get(t)); grade(v, miss); return; } miss++; lay(); danger(); }
+  clear(); const B = mkBoard(5, 5), lay = () => { for (const s of [...B.pcs.keys()]) B.drop(s); X.b.forEach((q, s) => q && B.piece(s, q)); }; let miss = 0; lay(); extra && extra(B); const spoken = line ? say(line) : Promise.resolve(); if (!line) quietly(name); if (!toldPawns && X.b.some(q => Math.abs(q) === 1)) { const rr = run; spoken.then(() => { if (rr === run && board === B && B.H && !B.lock && !toldPawns) { toldPawns = true; say('updown', true); } }); }
+  for (;;) { const [, t] = await turn(B, { from: () => [X.s], to: () => Rules.reach(X.b, 5, X.s), pink: true, no: () => nope(v)}); await B.move(X.s, t); if (await test(B, t)) { sparkle(B.pcs.get(t)); dance(B.pcs.get(t)); grade(v, miss); return; } miss++; lay(); }
 }
 const dots = () => { $('words').textContent = LINES.dragon[0]; if ($('who').dataset.w !== 'd') { $('who').innerHTML = Art.dragon; $('who').dataset.w = 'd'; } };
 const ending = async k => { if (k !== 'dwin' && k !== 'dmate' && k !== 'tie') { confetti(); FX.party(); } else FX.yay(); await told(k); await sleep(500); };
@@ -256,16 +303,16 @@ async function chess(start, big) {
   tap(undo, () => { if (r !== run || !quit || !past.length) return wiggle(undo); FX.tap(); let q; do q = past.pop(); while (q && !two && q.t !== 1); if (q) quit(q); }); tap(stop, () => { if (r === run && quit) quit('stop'); });
   for (let first = true; ; first = false) {
     const o = Engine.over(p); if (o === 'mate') return fin(p.t < 0 ? (two ? 'pinkwin' : 'mate2') : two ? 'bluewin' : 'dmate'); if (o) return fin('tie'); if (big) { S.big = { f: Engine.fen(p), two }; save(); }
-    const ms = Engine.legal(p).filter(m => !m.p || m.p === 5), chk = Engine.check(p), side = p.t; let m; B.marks('bad'); if (chk) B.cells[out(p.k[side > 0 ? 0 : 1])].classList.add('bad');
+    const ms = Engine.legal(p).filter(m => !m.p || m.p === 5), chk = Engine.check(p), side = p.t; let m; B.marks('bad'); if (chk && S.coach) B.cells[out(p.k[side > 0 ? 0 : 1])].classList.add('bad');
     if (side > 0 || two) {
       if (hers++ > 7 && !stop.isConnected) acts.append(stop);
-      const mate1 = !two && ms.find(x => Engine.over(Engine.make(p, x)) === 'mate'), gift = !two && !mate1 && !chk && ms.filter(x => x.x > 1 && Engine.seeMove(p, x) >= 3).sort((a, b) => Engine.seeMove(p, b) - Engine.seeMove(p, a))[0];
-      if (chk) say('help', true); else if (!first && two) say(side > 0 ? 'pink' : 'blue', true); else if (mate1 && hers - nudged > 1) { nudged = hers; say('psstm', true); } else if (gift && hers - nudged > 3) { nudged = hers; say('psst', true); } else if (!first && $('who').dataset.w === 'd') say('go', true);
+      const mate1 = S.coach && !two && ms.find(x => Engine.over(Engine.make(p, x)) === 'mate'), gift = S.coach && !two && !mate1 && !chk && ms.filter(x => x.x > 1 && Engine.seeMove(p, x) >= 3).sort((a, b) => Engine.seeMove(p, b) - Engine.seeMove(p, a))[0];
+      if (chk) say(S.coach ? 'help' : 'checkyes', true); else if (!first && two) say(side > 0 ? 'pink' : 'blue', true); else if (mate1 && hers - nudged > 1) { nudged = hers; say('psstm', true); } else if (gift && hers - nudged > 3) { nudged = hers; say('psst', true); } else if (!first && $('who').dataset.w === 'd') say('go', true);
       const asked = turn(B, { from: () => [...new Set(ms.map(x => out(x.f)))], to: s => ms.filter(x => out(x.f) === s).map(x => out(x.t)), pink: side > 0, none: () => say(chk ? 'help' : 'none', true), no: s => { chk ? say('help', true) : nope(Math.abs(p.b[inn(s)])); }});
       const got = await Promise.race([asked, new Promise(ok => { quit = ok; })]); quit = null;
       if (got === 'stop') { B.H = null; undo.remove(); stop.remove(); FX.yay(); await told(big ? 'later' : 'yay3'); tick(3); return; } if (!Array.isArray(got)) { p = got; B.H = null; B.marks('sel', 'was'); draw(); continue; } m = ms.find(x => out(x.f) === got[0] && out(x.t) === got[1]);
       // Before a move that gives something away, she gets one chance to look again
-      const q = Engine.make(p, m), key = m.f + '-' + m.t; if (!two && !chk && Engine.over(q) !== 'mate' && warned !== Engine.fen(p) + key && Engine.see(q, m.t) - Rules.WORTH[Math.abs(p.b[m.t])] >= 2) { warned = Engine.fen(p) + key; const by = Engine.legal(q, true).filter(x => x.t === m.t).sort((a, b) => Rules.WORTH[-q.b[a.f]] - Rules.WORTH[-q.b[b.f]])[0]; await B.move(out(m.f), out(m.t)); const bm = by && B.beam(out(by.f), out(m.t)); by && wiggle(B.pcs.get(out(by.f))); FX.boing(); await told('careful', true); bm && bm.remove(); await B.move(out(m.t), out(m.f)); draw(); continue; }
+      const q = Engine.make(p, m), key = m.f + '-' + m.t; if (S.coach && !two && !chk && Engine.over(q) !== 'mate' && warned !== Engine.fen(p) + key && Engine.see(q, m.t) - Rules.WORTH[Math.abs(p.b[m.t])] >= 2) { warned = Engine.fen(p) + key; const by = Engine.legal(q, true).filter(x => x.t === m.t).sort((a, b) => Rules.WORTH[-q.b[a.f]] - Rules.WORTH[-q.b[b.f]])[0]; await B.move(out(m.f), out(m.t)); const bm = by && B.beam(out(by.f), out(m.t)); by && wiggle(B.pcs.get(out(by.f))); FX.boing(); await told('careful', true); bm && bm.remove(); await B.move(out(m.t), out(m.f)); draw(); continue; }
     } else { dots(); await sleep(900); m = dotMove(p, ms); }
     past.push(p); const took = Math.abs(p.b[m.t]) || (m.ep ? 1 : 0); B.marks('was', 'bad'); await B.move(out(m.f), out(m.t)); B.cells[out(m.t)].classList.add('was'); p = Engine.make(p, m); if (m.p) B.pcs.get(out(m.t)).v = 0; draw();
     if (m.p) { FX.magic(); sparkle(B.pcs.get(out(m.t)), 24); if (!big) { if (side > 0 || two) await told('magic', true); return fin(side > 0 ? (two ? 'pinkwin' : 'win') : two ? 'bluewin' : 'dwin'); } if (side > 0) say('magic', true); }
@@ -279,13 +326,13 @@ function dotMove(p, ms) {
 }
 
 /* ---------- a day ---------- */
-const units = ([t, o]) => ({ path: () => o.k.length, mix: () => o.n, find: () => 4, setup: () => 2, catch: () => o.p.length, tiptoe: () => o.p.length, check: () => o.p.length, save: () => o.p.length, mate: () => o.p.length, free: () => o.p.length, run: () => o.p.length, fork: () => o.p.length, best: () => o.p.length, swap: () => o.p.length, rescue: () => o.p.length, worth: () => 4, begin: () => 2, race: () => 2, game: () => 3 }[t] || (() => 1))();
+const units = ([t, o]) => ({ path: () => o.k.length, mix: () => o.n, find: () => 4, setup: () => 2, catch: () => o.p.length, tiptoe: () => o.p.length, check: () => o.p.length, save: () => o.p.length, mate: () => o.p.length, free: () => o.p.length, run: () => o.p.length, fork: () => o.p.length, best: () => o.p.length, swap: () => o.p.length, rescue: () => o.p.length, think: () => o.n, count: () => o.p.length, paint: () => o.p.length, plan: () => o.p.length, begin2: () => 2, worth: () => 4, begin: () => 2, race: () => 2, game: () => 3 }[t] || (() => 1))();
 const band = { on: false, total: 1, done: 0, shown: 0, at(d) { return Math.min(6, Math.floor(d / this.total * 6 + 1e-6)); }, next() { return this.on && this.at(this.done + 1) > this.shown; }, draw(n) { $('band').innerHTML = Art.rainbow(n); this.shown = n; } };
 const tick = (n = 1) => { band.done += n; };
 // When enough is done, one more colour appears
 async function praise(late) { const n = band.on ? band.at(band.done) : 0; if (n > band.shown && n < 6) { band.draw(n); FX.magic(); sparkle($('band'), 18); await told('c' + (n - 1), true); } }
 const plan = d => {
-  const x = DAYS[d], k = shuffle(['free', 'run', 'fork', 'best']), q = { free: [4, 3, 5, 2], run: [4, 3, 5, 2], fork: [2, 5, 2, 1], best: [4, 3, 5, 2] }, st = x ? x.steps : [[k[0], { p: shuffle(q[k[0]]).slice(0, 3) }], [k[1], { p: shuffle(q[k[1]]).slice(0, 3) }], ['rescue', { p: [any(['block', 'take'])] }], ['mate', { p: shuffle(['back', 'help', 'rooks', 'queen']).slice(0, 3) }], GAME];
+  const x = DAYS[d], st = x ? x.steps : [[any(['count', 'paint']), { p: shuffle([2, 3, 4, 5]).slice(0, 2) }], ['plan', { p: shuffle([2, 3, 4, 5]).slice(0, 2), n: any([2, 3]) }], ['think', { k: 'mix', n: 6 }], GAME];
   const v = [4, 5, 2, 3, 1, 6][d % 6], at = Math.max(1, Math.ceil(st.length / 2)); return [...st.slice(0, at), ['wiggle', { v }], ...st.slice(at)];
 };
 const day = () => go(async () => {
@@ -320,7 +367,7 @@ document.querySelectorAll('.home').forEach(b => { b.innerHTML = ICON.home; tap(b
 function picker() {
   run++; hush(); document.body.classList.remove('night'); show('pick'); const t = (a, n, f) => { const b = mk('tile', a + `<span>${n}</span>`, 'button'); tap(b, () => f()); return b; };
   $('pals').replaceChildren(...[4, 3, 5, 6, 2, 1].map(v => t(Art.piece(v), Art.NAMES[v], () => freely(async i => { if (!i && S.sk[v] < 1) await P.meet({ v }); await puzzle(v, i < 6 && S.sk[v] < 2 ? LEVELS[v][i] : Rules.path(v, Math.max(1, Math.min(5, Math.round(S.sk[v])))), i < 6 ? i : 9); save(); }))));
-  $('games').replaceChildren(t(Art.piece(-1), 'All alone', () => freely(() => P.free({ p: shuffle([2, 3, 4, 5]).slice(0, 3) }))), t(Art.piece(2), 'Two at once', () => freely(() => P.fork({ p: shuffle([2, 2, 5, 3, 1]).slice(0, 3) }))), t(Art.piece(-6), 'Checkmate', () => freely(() => P.mate({ p: shuffle(['rooks', 'queen', 'help', 'back']).slice(0, 3) }))), t(Art.piece(1), 'Pawn race', () => freely(() => P.race())), t(Art.dragon, 'Little game', () => freely(() => chess('4k3/2pppp2/8/8/8/8/2PPPP2/4K3 w - - 0 1'))), t(Art.piece(6), 'Big game', () => freely(() => chess(FULL, 1)))); say0('free');
+  $('games').replaceChildren(t(Art.star, 'Best move', () => freely(() => P.think({ k: 'mix', n: 3 }))), t(Art.piece(2), 'Plan ahead', () => freely(() => P.plan({ p: shuffle([2, 3, 4, 5]).slice(0, 2), n: any([2, 3]) }))), t(Art.piece(-6), 'Checkmate', () => freely(() => P.think({ k: 'mate', n: 3 }))), t(Art.piece(1), 'Pawn race', () => freely(() => P.race())), t(Art.dragon, 'Little game', () => freely(() => chess('4k3/2pppp2/8/8/8/8/2PPPP2/4K3 w - - 0 1'))), t(Art.piece(6), 'Big game', () => freely(() => chess(FULL, 1)))); say0('free');
 }
 const say0 = k => { hush(); if (S.mute) return; VO.onended = VO.onerror = null; VO.src = 'v/' + k + '.mp3'; const p = VO.play(); p && p.catch(() => {}); };
 // The same thing again and again, until she goes home. Each round ends with a choice: more, or something else.
@@ -330,11 +377,11 @@ function grown() {
   run++; hush(); const el = $('adult'), d = Math.min(19, done() ? Math.max(0, S.day - 1) : S.day), x = DAYS[d]; el.hidden = false; el.scrollTop = 0;
   el.innerHTML = `<div><div class="row" style="justify-content:space-between;align-items:center"><h2>For grown-ups</h2><button class="btn pri" data-a="close">Close</button></div>
   <section><h3>Day ${d + 1}: ${x.name}</h3><p>${x.learn}</p><p><b>With a real board, 5 minutes:</b> ${x.real}</p></section>
-  <section><h3>How it works</h3><p>There are 20 days for a child who can already play a game. Most have about 5 minutes of puzzles, a wiggle break and part of a real game, then 5 minutes with you and a real board. An unfinished game is saved for next time. Missing days is fine.</p><p>In games with Dot, Poppy says “look again” before your child gives a piece away, and hints when there’s one to take. They can always make the move anyway by playing it again.</p></section>
+  <section><h3>How it works</h3><p>There are 20 days for a child who can already play a game. Most have about 5 minutes of puzzles, a wiggle break and part of a real game, then 5 minutes with you and a real board. An unfinished game is saved for next time. Missing days is fine.</p><p>Puzzles don’t say who should move. If a move goes wrong, Dot shows why and your child tries again. After five tries Poppy plays the answer. In games there are no hints unless you turn them on below. Asking “what will Dot do next?” helps more than pointing.</p></section>
   <section><h3>How well Dot plays</h3><p>Dot gets a little better each time your child wins, and easier when they lose.</p><div class="row" style="margin-top:8px">${['Very easy', 'Easy', 'Medium', 'Harder', 'Tricky'].map((q, i) => `<button class="btn${i === S.dot ? ' pri' : ''}" data-l="${i}">${q}</button>`).join('')}</div></section>
-  <section class="row"><button class="btn" data-a="name">${S.name ? 'Name: ' + esc(S.name) : 'Add a name'}</button><button class="btn" data-a="mute">${S.mute ? 'Turn sound on' : 'Turn sound off'}</button>${done() ? `<button class="btn" data-a="more">Play day ${Math.min(20, S.day + 1)} now</button>` : ''}${S.step ? '<button class="btn" data-a="skip">Skip this game</button>' : ''}<button class="btn" data-a="reset">Start over</button></section>
+  <section class="row"><button class="btn" data-a="name">${S.name ? 'Name: ' + esc(S.name) : 'Add a name'}</button><button class="btn" data-a="coach">Poppy’s hints in games: ${S.coach ? 'on' : 'off'}</button><button class="btn" data-a="mute">${S.mute ? 'Turn sound on' : 'Turn sound off'}</button>${done() ? `<button class="btn" data-a="more">Play day ${Math.min(20, S.day + 1)} now</button>` : ''}${S.step ? '<button class="btn" data-a="skip">Skip this game</button>' : ''}<button class="btn" data-a="reset">Start over</button></section>
   <section><h3>Go to a day</h3><div class="days">${DAYS.map((q, i) => `<button data-d="${i}" class="${i === S.day && !done() ? 'now' : ''}">${q.name}<small>Day ${i + 1}${i < S.day ? ', done' : ''}</small></button>`).join('')}</div></section></div>`;
-  let sure = false; el.onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a; if (b.dataset.l) { S.dot = +b.dataset.l; save(); const y = el.scrollTop; grown(); el.scrollTop = y; return; } if (b.dataset.d) { S.day = +b.dataset.d; S.step = 0; S.last = ''; save(); return home(); } if (a === 'close') return home(); if (a === 'name') return askName(); if (a === 'mute') { S.mute = !S.mute; save(); return grown(); } if (a === 'more') { S.last = ''; save(); return home(); } if (a === 'skip') { S.step++; save(); return home(); } if (a === 'reset') { if (!sure) { sure = true; b.textContent = 'Erase everything? Tap again'; return; } S = { ...fresh(), uid: S.uid, mute: S.mute }; save(); home(); } };
+  let sure = false; el.onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a; if (b.dataset.l) { S.dot = +b.dataset.l; save(); const y = el.scrollTop; grown(); el.scrollTop = y; return; } if (b.dataset.d) { S.day = +b.dataset.d; S.step = 0; S.last = ''; save(); return home(); } if (a === 'close') return home(); if (a === 'name') return askName(); if (a === 'coach') { S.coach = !S.coach; save(); const y = el.scrollTop; grown(); el.scrollTop = y; return; } if (a === 'mute') { S.mute = !S.mute; save(); return grown(); } if (a === 'more') { S.last = ''; save(); return home(); } if (a === 'skip') { S.step++; save(); return home(); } if (a === 'reset') { if (!sure) { sure = true; b.textContent = 'Erase everything? Tap again'; return; } S = { ...fresh(), uid: S.uid, mute: S.mute }; save(); home(); } };
 }
 { const g = $('grown'); let t = 0; const off = () => { clearTimeout(t); g.classList.remove('hold'); }; g.addEventListener('pointerdown', () => { g.classList.add('hold'); t = setTimeout(() => { off(); grown(); }, 1100); }); for (const x of ['pointerup', 'pointercancel', 'pointerleave']) g.addEventListener(x, off); g.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); grown(); } }); }
 let wasTall = innerWidth < innerHeight, wasDay = today(); addEventListener('resize', () => { const t = innerWidth < innerHeight; if (t !== wasTall) { wasTall = t; if (!$('home').hidden) home(true); } });
